@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { Folder, List, MoreHorizontal, Network, Redo2, Search, Star, Undo2 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import { CommandPalette } from '@/components/command/CommandPalette';
@@ -11,6 +11,7 @@ import { Inspector } from '@/components/inspector/Inspector';
 import { SiteFooter } from '@/components/shell/SiteFooter';
 import { ThemeSync } from '@/components/theme/ThemeSync';
 import { CollectionViews } from '@/components/views/CollectionViews';
+import { findNoteByParam, readNoteParam, replaceNoteParam } from '@/lib/noteLink';
 import type { SearchHit } from '@/lib/search';
 import { SOURCE_LABELS } from '@/lib/selectors';
 import { FileSource, NotesFileError } from '@/lib/sources/notesSource';
@@ -45,6 +46,23 @@ type AtlasView = (typeof VIEWS)[number]['id'];
 
 const SOURCES = Object.keys(SOURCE_LABELS) as NoteSource[];
 
+function subscribeHydration(onChange: () => void): () => void {
+  if (useAtlasStore.persist.hasHydrated()) {
+    return () => undefined;
+  }
+  return useAtlasStore.persist.onFinishHydration(() => {
+    onChange();
+  });
+}
+
+function useAtlasHydrated(): boolean {
+  return useSyncExternalStore(
+    subscribeHydration,
+    () => useAtlasStore.persist.hasHydrated(),
+    () => false,
+  );
+}
+
 export function AtlasShell() {
   const notes = useAtlasStore((state) => state.notes);
   const topics = useAtlasStore((state) => state.topics);
@@ -62,7 +80,11 @@ export function AtlasShell() {
 
   const graphRef = useRef<GraphCanvasHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const selectedRef = useRef<string | null>(null);
+  const hydrated = useAtlasHydrated();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [followUrl, setFollowUrl] = useState(true);
+  const [seenUrl, setSeenUrl] = useState<{ param: string | null; notes: typeof notes } | null>(null);
   const [query, setQuery] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sources, setSources] = useState<NoteSource[] | null>(null);
@@ -70,6 +92,34 @@ export function AtlasShell() {
   const [view, setView] = useState<AtlasView>('graph');
   const [menuOpen, setMenuOpen] = useState(false);
   const [fileOver, setFileOver] = useState(false);
+
+  const select = useCallback((id: string | null) => {
+    setFollowUrl(false);
+    const note = useAtlasStore.getState().notes.find((item) => item.id === id);
+    const previous = selectedRef.current;
+    if (note) {
+      replaceNoteParam(note.id);
+    } else if (previous !== null || id !== null) {
+      replaceNoteParam(null);
+    }
+    selectedRef.current = id;
+    setSelectedId(id);
+  }, []);
+
+  const noteParam = hydrated ? readNoteParam(window.location.search) : null;
+  if (hydrated && followUrl && (seenUrl?.notes !== notes || seenUrl.param !== noteParam)) {
+    setSeenUrl({ param: noteParam, notes });
+    const noteFromUrl = noteParam ? findNoteByParam(notes, noteParam) : null;
+    if (noteFromUrl && selectedId !== noteFromUrl.id) {
+      setSelectedId(noteFromUrl.id);
+    }
+  }
+  const urlReady =
+    hydrated && (!followUrl || (seenUrl?.notes === notes && seenUrl.param === noteParam));
+
+  useEffect(() => {
+    selectedRef.current = selectedId;
+  }, [selectedId]);
 
   useEffect(() => {
     const clearDrag = () => setFileOver(false);
@@ -103,7 +153,7 @@ export function AtlasShell() {
       if (event.key === 'Escape') {
         setPaletteOpen(false);
         setMenuOpen(false);
-        setSelectedId(null);
+        select(null);
       }
       if (!typing && event.key === '0') {
         graphRef.current?.fit();
@@ -111,7 +161,7 @@ export function AtlasShell() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [select]);
 
   function announceMove(noteId: string, topicId: string) {
     const title = notes.find((note) => note.id === noteId)?.title ?? 'Note';
@@ -124,7 +174,7 @@ export function AtlasShell() {
   function handleMoved(noteId: string, topicId: string) {
     moveNotes([noteId], topicId);
     announceMove(noteId, topicId);
-    setSelectedId(noteId);
+    select(noteId);
   }
 
   function handleRecluster() {
@@ -141,12 +191,12 @@ export function AtlasShell() {
     const message = `Merged ‘${sourceName}’ into ${targetName}`;
     setLive(message);
     toast(message, { action: { label: 'Undo', onClick: () => undoAtlas() } });
-    setSelectedId(targetId);
+    select(targetId);
   }
 
   function choose(hit: SearchHit) {
     setPaletteOpen(false);
-    setSelectedId(hit.id);
+    select(hit.id);
     if (hit.kind === 'person' || hit.kind === 'tag') {
       setQuery(hit.label);
     } else {
@@ -174,7 +224,7 @@ export function AtlasShell() {
     try {
       const loaded = await new FileSource(file).load();
       loadNotes(loaded);
-      setSelectedId(null);
+      select(null);
       setSources(null);
       const count = loaded.notes.length;
       const message = `Loaded ${count} ${count === 1 ? 'note' : 'notes'} from ${file.name}`;
@@ -232,6 +282,7 @@ export function AtlasShell() {
     <div
       className="relative flex h-dvh overflow-hidden bg-background text-foreground"
       data-atlas-root
+      data-note-url={urlReady ? 'ready' : 'pending'}
       onDragEnter={onFileDragEnter}
       onDragOver={onFileDragOver}
       onDragLeave={onFileDragLeave}
@@ -447,7 +498,7 @@ export function AtlasShell() {
                 selectedId={selectedId}
                 query={query}
                 sources={sources}
-                onSelect={setSelectedId}
+                onSelect={select}
                 onMoved={handleMoved}
                 onMerged={handleMerged}
                 onPinned={(id, x, y) => pinNode(id, x, y)}
@@ -465,7 +516,7 @@ export function AtlasShell() {
                 sources={sources}
                 selectedId={selectedId}
                 onSelect={(id) => {
-                  setSelectedId(id);
+                  select(id);
                   graphRef.current?.focus(id);
                 }}
               />
@@ -474,10 +525,10 @@ export function AtlasShell() {
           <Inspector
             selectedId={selectedId}
             onSelect={(id) => {
-              setSelectedId(id);
+              select(id);
               graphRef.current?.focus(id);
             }}
-            onClose={() => setSelectedId(null)}
+            onClose={() => select(null)}
           />
         </div>
         <SiteFooter />

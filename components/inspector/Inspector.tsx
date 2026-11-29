@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
-import { ExternalLink, Lock, LockOpen, X } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ExternalLink, Link2, Lock, LockOpen, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { LOW_CONFIDENCE_THRESHOLD } from '@/lib/constants';
+import { noteShareHref } from '@/lib/noteLink';
 import { formatNoteDate, notesForTopic, SOURCE_LABELS } from '@/lib/selectors';
 import { topicSwatch } from '@/lib/theme/palette';
 import { undoAtlas, useAtlasStore } from '@/lib/store';
@@ -19,6 +20,43 @@ const TOPIC_EMOJI: Record<string, string> = {
   'topic-german': '🇩🇪',
   'topic-inbox': '📥',
 };
+
+function CopyLinkButton({ noteId }: { noteId: string }) {
+  const [copied, setCopied] = useState(0);
+
+  useEffect(() => {
+    if (copied === 0) {
+      return;
+    }
+    const timer = window.setTimeout(() => setCopied(0), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(noteShareHref(window.location.href, noteId));
+    } catch {
+      toast.error('Could not copy the link');
+      return;
+    }
+    setCopied((count) => count + 1);
+  }
+
+  const label = copied > 0 ? 'Copied' : 'Copy link';
+
+  return (
+    <button
+      type="button"
+      onClick={() => void copyLink()}
+      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[13px] hover:bg-hover ${
+        copied > 0 ? 'text-foreground' : 'text-muted hover:text-foreground'
+      }`}
+    >
+      <Link2 size={13} aria-hidden />
+      <span aria-live="polite">{label}</span>
+    </button>
+  );
+}
 
 function Property({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -99,11 +137,14 @@ export function Inspector({
 
   return (
     <aside className="flex h-full w-[420px] shrink-0 flex-col border-l border-border bg-background">
-      <div className="flex h-11 items-center justify-between px-3">
-        <a href={note.notionUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[13px] text-muted hover:bg-hover hover:text-foreground">
-          <ExternalLink size={13} /> Open in Notion
-        </a>
-        <button type="button" aria-label="Close" onClick={onClose} className="grid size-7 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground">
+      <div className="flex h-11 items-center justify-between gap-2 px-3">
+        <div className="flex min-w-0 items-center gap-1">
+          <a href={note.notionUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[13px] text-muted hover:bg-hover hover:text-foreground">
+            <ExternalLink size={13} /> Open in Notion
+          </a>
+          <CopyLinkButton key={note.id} noteId={note.id} />
+        </div>
+        <button type="button" aria-label="Close" onClick={onClose} className="grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground">
           <X size={16} />
         </button>
       </div>
