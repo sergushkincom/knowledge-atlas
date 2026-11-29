@@ -17,7 +17,13 @@ A dark page of notes the AI has already sorted. Graph, List and Folder show the 
 - `lib/graph/motion.ts` flies a moved note and eases those outlines.
 - `lib/graph/forces.ts` pulls a note toward its topic hub.
 - `lib/actions.ts` and `lib/store.ts` store the move, the lock, undo, and re-sort.
-- `components/inspector/Inspector.tsx` is the side peek. Picking a topic there calls the same move as a drag.
+- `components/inspector/Inspector.tsx` is the side peek. Picking a topic there calls the same move as a drag. The open note is also kept in the address bar (`lib/noteLink.ts`).
+
+## What is done
+
+The open note stays in the address, so a reload or a shared link opens that note with the peek open. Choosing a note writes `?note=` and the note id with `history.replaceState`. A slug of the title works in that same place: `?note=hiring-sync` opens Hiring sync. An id that matches nothing is ignored and the peek stays shut. Closing the peek takes the query off the address.
+
+**Copy link** in the note peek copies that address. The label reads Copied, then goes back to Copy link. The link reopens a note the page already has. The Share button still only says the demo stays in the browser.
 
 ## Motion
 
