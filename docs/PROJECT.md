@@ -13,6 +13,7 @@ A dark page of notes the AI has already sorted. Graph, List and Folder show the 
 - `components/shell/AtlasShell.tsx` is the page. Dropping a JSON notes file on it loads those notes the same way as **Load notes from file…**. While the file is over the page, a dashed area reads "Drop your notes". A file that is not valid notes shows the same error as the file picker.
 - `lib/arrival.ts` fades notes that land in Unsorted, one after another. `prefers-reduced-motion: reduce` shows them at once.
 - `components/graph/GraphCanvas.tsx` draws the graph and owns drag, drop, and the paint loop.
+- `components/graph/Legend.tsx` lists the clusters. Hover or keyboard focus there, or hover a cluster on the graph, and the two stay in step. The note count rolls. `lib/graph/clusterFocus.ts` eases that fade and picks the cluster under the pointer.
 - `lib/graph/hulls.ts` builds a cluster membrane and paints the soap-bubble outline.
 - `lib/graph/motion.ts` flies a moved note and eases those outlines.
 - `lib/graph/forces.ts` pulls a note toward its topic hub.
@@ -20,6 +21,8 @@ A dark page of notes the AI has already sorted. Graph, List and Folder show the 
 - `components/inspector/Inspector.tsx` is the side peek. Picking a topic there calls the same move as a drag. The open note is also kept in the address bar (`lib/noteLink.ts`).
 
 ## What is done
+
+Hovering a topic in the legend, or focusing it from the keyboard, brightens that cluster's outline and fades the others. The note count at the top of the legend rolls to how many notes sit in that topic. Hovering the cluster on the graph (the hub, a note in it, or the space inside the outline) lights the same legend row and rolls the same count. `prefers-reduced-motion: reduce` snaps the fade and the count.
 
 The open note stays in the address, so a reload or a shared link opens that note with the peek open. Choosing a note writes `?note=` and the note id with `history.replaceState`. A slug of the title works in that same place: `?note=hiring-sync` opens Hiring sync. An id that matches nothing is ignored and the peek stays shut. Closing the peek takes the query off the address.
 

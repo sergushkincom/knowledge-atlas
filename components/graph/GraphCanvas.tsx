@@ -17,6 +17,17 @@ import { buildGraph } from '@/lib/graph/buildGraph';
 import { createClusterForce, seededPosition, type ClusterBody } from '@/lib/graph/forces';
 import { buildClusterHulls, drawBubbleHull, type Point } from '@/lib/graph/hulls';
 import { findHubDropTarget, findNoteDropTarget, type HubPoint } from '@/lib/graph/hitTest';
+import {
+  clusterAtPoint,
+  clusterDimTopic,
+  CLUSTER_DIM_ALPHA,
+  CLUSTER_LINK_DIM_ALPHA,
+  createAlphaEase,
+  memberOfCluster,
+  pointerCluster,
+  type AlphaEase,
+  type PointerCluster,
+} from '@/lib/graph/clusterFocus';
 import { createClusterMotion, prefersReducedMotion, type ClusterMotion } from '@/lib/graph/motion';
 import { topicSwatch } from '@/lib/theme/palette';
 import { useAtlasStore } from '@/lib/store';
@@ -51,6 +62,7 @@ interface GraphApi {
   zoom: (scale?: number, duration?: number) => number;
   zoomToFit: (duration?: number, padding?: number) => void;
   graph2ScreenCoords: (x: number, y: number) => { x: number; y: number };
+  screen2GraphCoords: (x: number, y: number) => { x: number; y: number };
 }
 
 interface DropChip {
@@ -117,6 +129,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   onMerged: (sourceId: string, targetId: string) => void;
   onPinned: (id: string, x: number, y: number) => void;
   onUnpinned: (id: string) => void;
+  /** Topic the legend is hovering or focusing. Null while the pointer is the source. */
+  legendTopicId: string | null;
+  /** Topic the legend row should show, from either side. */
+  activeTopicId: string | null;
+  onGraphTopic: (id: string | null) => void;
 }>(function GraphCanvas({
   selectedId,
   query,
@@ -126,6 +143,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   onMerged,
   onPinned,
   onUnpinned,
+  legendTopicId,
+  activeTopicId,
+  onGraphTopic,
 }, ref) {
   const notes = useAtlasStore((state) => state.notes);
   const topics = useAtlasStore((state) => state.topics);
@@ -150,6 +170,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   const [size, setSize] = useState({ width: 800, height: 640 });
   const [chip, setChip] = useState<DropChip | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
+  const [settled, setSettled] = useState(false);
+  const [hubMarker, setHubMarker] = useState('');
 
   const viewRef = useRef({
     layers,
@@ -159,6 +181,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     selectedId,
     hoverId: null as string | null,
     dropId: null as string | null,
+    legendTopicId: null as string | null,
+    pointerInside: false,
+    pointerButtons: 0,
+    pointerPoint: null as { x: number; y: number } | null,
+    pointerMode: null as PointerCluster['mode'],
+    pointerTopic: null as string | null,
   });
   viewRef.current = {
     ...viewRef.current,
@@ -167,7 +195,28 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     query,
     sources,
     selectedId,
+    legendTopicId,
   };
+
+  const fadeRef = useRef<{
+    nodes: AlphaEase;
+    links: AlphaEase;
+    hulls: AlphaEase;
+    emphasis: AlphaEase;
+  } | null>(null);
+  if (fadeRef.current === null) {
+    fadeRef.current = {
+      nodes: createAlphaEase(),
+      links: createAlphaEase(),
+      hulls: createAlphaEase(),
+      emphasis: createAlphaEase(),
+    };
+  }
+  const fade = fadeRef.current;
+  const publishedTopic = useRef<string | null>(null);
+  const onGraphTopicRef = useRef(onGraphTopic);
+  onGraphTopicRef.current = onGraphTopic;
+  const settleTimer = useRef<number | null>(null);
 
   const arrivalRef = useRef<{
     startedAt: number;
@@ -241,6 +290,14 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   // Pin a flying note before the force layout warms up, or those ticks
   // would drag it across the map before the first paint of the arc.
   motion.sync(graphData.nodes, prefersReducedMotion());
+
+  useEffect(() => {
+    return () => {
+      if (settleTimer.current !== null) {
+        window.clearTimeout(settleTimer.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const element = wrapRef.current;
@@ -344,15 +401,118 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     );
   }
 
-  function nodeAlpha(node: SimNode): number {
-    const view = viewRef.current;
-    let alpha = 1;
-    if (view.hoverId) {
-      alpha = highlightSet().has(node.id) ? 1 : 0.15;
-    } else if (!isMatch(node)) {
-      alpha = 0.15;
+  function publishTopic(topic: string | null) {
+    if (publishedTopic.current === topic) {
+      return;
     }
-    return alpha * revealOf(node.id);
+    publishedTopic.current = topic;
+    onGraphTopicRef.current(topic);
+  }
+
+  function focusedCluster(): string | null {
+    const view = viewRef.current;
+    return clusterDimTopic(
+      view.pointerInside,
+      { mode: view.pointerMode, topicId: view.pointerTopic },
+      view.legendTopicId,
+      dragRef.current,
+    );
+  }
+
+  function nodeById(id: string): SimNode | undefined {
+    return dataRef.current.nodes.find((node) => node.id === id);
+  }
+
+  function nodeTargetAlpha(node: SimNode): number {
+    const focused = focusedCluster();
+    if (focused) {
+      if (!isMatch(node)) {
+        return CLUSTER_DIM_ALPHA;
+      }
+      return memberOfCluster(node, focused) ? 1 : CLUSTER_DIM_ALPHA;
+    }
+    if (viewRef.current.hoverId) {
+      return highlightSet().has(node.id) ? 1 : CLUSTER_DIM_ALPHA;
+    }
+    return isMatch(node) ? 1 : CLUSTER_DIM_ALPHA;
+  }
+
+  function nodeAlpha(node: SimNode): number {
+    return (fade.nodes.get(node.id) ?? nodeTargetAlpha(node)) * revealOf(node.id);
+  }
+
+  function linkTargetAlpha(link: SimLink): number {
+    const source = endpointId(link.source);
+    const target = endpointId(link.target);
+    let alpha = Math.min(revealOf(source), revealOf(target));
+    const focused = focusedCluster();
+    if (focused) {
+      const inside =
+        memberOfCluster(nodeById(source), focused) && memberOfCluster(nodeById(target), focused);
+      return alpha * (inside ? 1 : CLUSTER_LINK_DIM_ALPHA);
+    }
+    if (viewRef.current.hoverId) {
+      const highlighted = highlightSet();
+      alpha *= highlighted.has(source) && highlighted.has(target) ? 1 : CLUSTER_LINK_DIM_ALPHA;
+    }
+    return alpha;
+  }
+
+  function hullTargetAlpha(topicId: string): number {
+    const focused = focusedCluster();
+    if (focused) {
+      return focused === topicId ? 1 : CLUSTER_DIM_ALPHA;
+    }
+    if (viewRef.current.hoverId) {
+      return highlightSet().has(topicId) ? 1 : CLUSTER_DIM_ALPHA;
+    }
+    return 1;
+  }
+
+  function syncPointerTopic() {
+    const view = viewRef.current;
+    if (dragRef.current) {
+      return;
+    }
+    if (!view.pointerInside || view.pointerButtons !== 0) {
+      if (!view.pointerInside) {
+        view.pointerMode = null;
+        view.pointerTopic = null;
+        publishTopic(null);
+      }
+      return;
+    }
+    const nodes = dataRef.current.nodes;
+    const hovered = view.hoverId ? nodes.find((node) => node.id === view.hoverId) : undefined;
+    let next: PointerCluster;
+    if (hovered?.kind === 'note') {
+      next = pointerCluster({ kind: 'note', topicId: hovered.topicId ?? null });
+    } else if (hovered?.kind === 'topic') {
+      next = pointerCluster({ kind: 'topic', topicId: hovered.id });
+    } else if (view.pointerPoint) {
+      const hullId = clusterAtPoint(view.pointerPoint.x, view.pointerPoint.y, hullsRef.current, hubsOf(nodes));
+      next = hullId ? pointerCluster({ kind: 'hull', topicId: hullId }) : pointerCluster({ kind: 'empty' });
+    } else {
+      next = pointerCluster({ kind: 'empty' });
+    }
+    if (view.pointerMode === next.mode && view.pointerTopic === next.topicId) {
+      return;
+    }
+    view.pointerMode = next.mode;
+    view.pointerTopic = next.topicId;
+    publishTopic(next.topicId);
+  }
+
+  function rememberPointer(event: { clientX: number; clientY: number; buttons: number }) {
+    viewRef.current.pointerInside = true;
+    viewRef.current.pointerButtons = event.buttons;
+    const fg = fgRef.current;
+    const canvas = wrapRef.current?.querySelector('canvas');
+    if (!fg || !canvas) {
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    viewRef.current.pointerPoint = fg.screen2GraphCoords(event.clientX - rect.left, event.clientY - rect.top);
   }
 
   function highlightSet(): Set<string> {
@@ -413,7 +573,31 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   const background = theme === 'dark' ? '#191919' : '#ffffff';
 
   return (
-    <div ref={wrapRef} className="relative h-full w-full overflow-hidden">
+    <div
+      ref={wrapRef}
+      id="atlas-graph"
+      data-active-topic={activeTopicId ?? ''}
+      data-graph-settled={settled ? 'true' : 'false'}
+      data-hubs={hubMarker}
+      className="relative h-full w-full overflow-hidden"
+      onPointerMove={rememberPointer}
+      onPointerDown={rememberPointer}
+      onPointerUp={rememberPointer}
+      onPointerLeave={(event) => {
+        const next = event.relatedTarget;
+        if (next instanceof Node && event.currentTarget.contains(next)) {
+          return;
+        }
+        viewRef.current.pointerInside = false;
+        viewRef.current.pointerPoint = null;
+        viewRef.current.pointerButtons = 0;
+        viewRef.current.pointerMode = null;
+        viewRef.current.pointerTopic = null;
+        viewRef.current.hoverId = null;
+        publishTopic(null);
+        setTooltip(null);
+      }}
+    >
       <AtlasGraph
         ref={fgRef}
         graphData={graphData}
@@ -526,16 +710,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
           return true;
         }}
         linkColor={(raw: SimLink) => {
-          const link = raw;
-          const view = viewRef.current;
-          const source = endpointId(link.source);
-          const target = endpointId(link.target);
-          let alpha = Math.min(revealOf(source), revealOf(target));
-          if (view.hoverId) {
-            const highlighted = highlightSet();
-            alpha *= highlighted.has(source) && highlighted.has(target) ? 1 : 0.08;
-          }
-          return edgeColor(link.kind, view.theme, alpha);
+          const shown = fade.links.get(raw.id);
+          return edgeColor(raw.kind, viewRef.current.theme, shown ?? linkTargetAlpha(raw));
         }}
         linkWidth={(raw: SimLink) => {
           const link = raw;
@@ -569,9 +745,26 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
           }
           fittedRef.current = true;
           fgRef.current?.zoomToFit(500, 80);
+          settleTimer.current = window.setTimeout(() => {
+            settleTimer.current = null;
+            const fg = fgRef.current;
+            const parts: string[] = [];
+            if (fg) {
+              for (const node of dataRef.current.nodes) {
+                if (node.kind !== 'topic' || node.x == null || node.y == null) {
+                  continue;
+                }
+                const point = fg.graph2ScreenCoords(node.x, node.y);
+                parts.push(`${node.id}:${Math.round(point.x)}:${Math.round(point.y)}`);
+              }
+            }
+            setHubMarker(parts.join(','));
+            setSettled(true);
+          }, 700);
         }}
         onRenderFramePre={(context: CanvasRenderingContext2D, globalScale: number) => {
           const nodes = dataRef.current.nodes;
+          const links = dataRef.current.links;
           const reduced = prefersReducedMotion();
           const dt = motion.advance(performance.now());
           motion.step(nodes, dt, reduced);
@@ -579,10 +772,20 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
           const resting = nodes.filter((node) => !motion.flying(node.id));
           const hulls = buildClusterHulls(resting);
           hullsRef.current = motion.outlines(hulls, dt, reduced || dragRef.current);
+          syncPointerTopic();
+          for (const node of nodes) {
+            fade.nodes.step(node.id, nodeTargetAlpha(node), dt, reduced);
+          }
+          for (const link of links) {
+            fade.links.step(link.id, linkTargetAlpha(link), dt, reduced);
+          }
+          for (const topicId of hullsRef.current.keys()) {
+            fade.hulls.step(topicId, hullTargetAlpha(topicId), dt, reduced);
+            fade.emphasis.step(topicId, focusedCluster() === topicId ? 1 : 0, dt, reduced);
+          }
           if (!viewRef.current.layers.topics) {
             return;
           }
-          const highlight = viewRef.current.hoverId ? highlightSet() : null;
           for (const [topicId, hull] of hullsRef.current) {
             const topic = topicsById.get(topicId);
             if (!topic) {
@@ -590,9 +793,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
             }
             const swatch = topicSwatch(topic.color, viewRef.current.theme);
             const glow = viewRef.current.dropId === topicId;
-            const dim = highlight ? !highlight.has(topicId) : false;
+            const emphasis = fade.emphasis.get(topicId) ?? 0;
             context.save();
-            context.globalAlpha = dim ? 0.15 : 1;
+            context.globalAlpha = fade.hulls.get(topicId) ?? 1;
             try {
               const seed = topicId.split('').reduce((hash, char) => hash + char.charCodeAt(0), 0) / 40;
               drawBubbleHull(
@@ -601,9 +804,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
                 performance.now() / 1000,
                 seed,
                 swatch.hull,
-                glow ? swatch.node : swatch.hullStroke,
-                (glow ? 2.4 : 1) / globalScale,
-                window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+                glow || emphasis > 0.45 ? swatch.node : swatch.hullStroke,
+                (glow ? 2.4 : 1 + 1.7 * emphasis) / globalScale,
+                reduced,
               );
             } catch {
               // A paint error must not stop the canvas loop.
@@ -659,6 +862,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
         onNodeDrag={(raw: SimNode) => {
           const node = raw;
           dragRef.current = true;
+          viewRef.current.pointerMode = null;
+          viewRef.current.pointerTopic = null;
+          publishTopic(null);
           motion.cancel(node.id);
           setTooltip(null);
           if (node.x == null || node.y == null) {
