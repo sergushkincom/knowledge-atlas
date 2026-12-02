@@ -92,6 +92,11 @@ export function AtlasShell() {
   const [view, setView] = useState<AtlasView>('graph');
   const [menuOpen, setMenuOpen] = useState(false);
   const [fileOver, setFileOver] = useState(false);
+  const [legendHoverId, setLegendHoverId] = useState<string | null>(null);
+  const [legendFocusId, setLegendFocusId] = useState<string | null>(null);
+  const [graphTopicId, setGraphTopicId] = useState<string | null>(null);
+  const legendTopicId = legendHoverId ?? legendFocusId;
+  const activeTopicId = legendHoverId ?? graphTopicId ?? legendFocusId;
 
   const select = useCallback((id: string | null) => {
     setFollowUrl(false);
@@ -503,8 +508,15 @@ export function AtlasShell() {
                 onMerged={handleMerged}
                 onPinned={(id, x, y) => pinNode(id, x, y)}
                 onUnpinned={(id) => unpinNode(id)}
+                legendTopicId={legendTopicId}
+                activeTopicId={activeTopicId}
+                onGraphTopic={setGraphTopicId}
               />
-              <Legend />
+              <Legend
+                activeTopicId={activeTopicId}
+                onHoverTopic={setLegendHoverId}
+                onFocusTopic={setLegendFocusId}
+              />
               <p className="pointer-events-none absolute right-3 bottom-3 z-10 max-w-[220px] text-right text-[12px] leading-4 text-muted">
                 Click a node to focus it and see details. Drag to move, scroll to zoom, click empty space to reset.
               </p>

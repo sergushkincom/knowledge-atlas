@@ -1,6 +1,9 @@
 'use client';
 
-import { buildTopicTree } from '@/lib/selectors';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { RollingCount } from '@/components/graph/RollingCount';
+import { clusterCountCopy } from '@/lib/graph/clusterFocus';
+import { buildTopicTree, countNotesByTopic } from '@/lib/selectors';
 import { topicSwatch } from '@/lib/theme/palette';
 import { useAtlasStore } from '@/lib/store';
 
@@ -21,26 +24,152 @@ function LineSample({ dash, color }: { dash?: string; color: string }) {
   );
 }
 
-export function Legend() {
+function topicIdFrom(target: EventTarget | null): string | null {
+  if (!(target instanceof Element)) {
+    return null;
+  }
+  return target.closest<HTMLElement>('[data-topic-id]')?.dataset.topicId ?? null;
+}
+
+export function Legend({
+  activeTopicId,
+  onHoverTopic,
+  onFocusTopic,
+}: {
+  activeTopicId: string | null;
+  onHoverTopic: (id: string | null) => void;
+  onFocusTopic: (id: string | null) => void;
+}) {
+  const notes = useAtlasStore((state) => state.notes);
   const topics = useAtlasStore((state) => state.topics);
+  const assignments = useAtlasStore((state) => state.assignments);
   const theme = useAtlasStore((state) => state.settings.theme);
+  const listRef = useRef<HTMLUListElement>(null);
+  const liveRef = useRef<HTMLDivElement>(null);
+  const announced = useRef<string | null>(null);
+  const [tabId, setTabId] = useState<string | null>(null);
   const rows = buildTopicTree(topics);
+  const counts = countNotesByTopic(assignments);
+  const active = activeTopicId ? topics.find((topic) => topic.id === activeTopicId) : undefined;
+  const count = active ? (counts.get(active.id) ?? 0) : notes.length;
+  const copy = clusterCountCopy(count, active?.name ?? null);
+  const tabStop = tabId ?? rows[0]?.topic.id;
   const ink = theme === 'dark' ? '#E6E6E6' : '#191919';
   const faint = theme === 'dark' ? 'rgba(180, 180, 180, 0.9)' : 'rgba(70, 70, 70, 0.9)';
   const link = 'rgba(140, 170, 210, 0.95)';
 
+  useEffect(() => {
+    const live = liveRef.current;
+    if (!live) {
+      return;
+    }
+    if (announced.current === null) {
+      announced.current = copy.full;
+      return;
+    }
+    if (announced.current === copy.full) {
+      return;
+    }
+    announced.current = copy.full;
+    const focused = document.activeElement;
+    const focusedId = focused instanceof HTMLElement ? (focused.dataset.topicId ?? null) : null;
+    // The focused cluster button already says its count. A second live
+    // announcement would speak it twice. Pointer changes still get spoken.
+    live.textContent = focusedId && focusedId === activeTopicId ? '' : copy.full;
+  }, [activeTopicId, copy.full]);
+
+  function onListKeyDown(event: KeyboardEvent<HTMLUListElement>) {
+    const key = event.key;
+    if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Home' && key !== 'End') {
+      return;
+    }
+    const buttons = [...(listRef.current?.querySelectorAll<HTMLButtonElement>('[data-topic-id]') ?? [])];
+    const index = buttons.findIndex((button) => button === document.activeElement);
+    if (index < 0 || buttons.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    const next =
+      key === 'Home'
+        ? 0
+        : key === 'End'
+          ? buttons.length - 1
+          : key === 'ArrowDown'
+            ? (index + 1) % buttons.length
+            : (index - 1 + buttons.length) % buttons.length;
+    onHoverTopic(null);
+    buttons[next]?.focus();
+  }
+
   return (
-    <div className="pointer-events-none absolute bottom-3 left-3 z-10 w-[168px] rounded-lg border border-border bg-surface px-2.5 py-2 text-[12px] text-muted">
-      <ul className="flex flex-col gap-1">
+    <div className="pointer-events-auto absolute bottom-3 left-3 z-10 w-[200px] rounded-lg border border-border bg-surface px-2.5 py-2 text-[12px] text-muted">
+      <p
+        className="flex h-5 items-center gap-1 text-foreground"
+        data-testid="cluster-note-count"
+        data-count={count}
+        data-topic={active?.id ?? ''}
+      >
+        <span className="sr-only">{copy.full}</span>
+        <span aria-hidden className="flex min-w-0 items-center gap-1">
+          <RollingCount value={count} />
+          <span className="truncate text-muted">{copy.rest}</span>
+        </span>
+      </p>
+      <div ref={liveRef} className="sr-only" aria-live="polite" aria-atomic="true" />
+      <ul
+        ref={listRef}
+        aria-label="Clusters"
+        className="mt-1 flex flex-col gap-0.5"
+        onPointerMove={(event) => {
+          const id = topicIdFrom(event.target);
+          if (id) {
+            onHoverTopic(id);
+          }
+        }}
+        onPointerLeave={() => onHoverTopic(null)}
+        onFocus={(event) => {
+          const id = topicIdFrom(event.target);
+          if (id) {
+            setTabId(id);
+            onFocusTopic(id);
+          }
+        }}
+        onBlur={(event) => {
+          const next = event.relatedTarget;
+          if (next instanceof Node && event.currentTarget.contains(next)) {
+            return;
+          }
+          onFocusTopic(null);
+        }}
+        onKeyDown={onListKeyDown}
+      >
         {rows.map(({ topic }) => {
           const swatch = topicSwatch(topic.color, theme);
+          const current = topic.id === activeTopicId;
+          const noteCount = counts.get(topic.id) ?? 0;
+          const notesWord = noteCount === 1 ? 'note' : 'notes';
           return (
-            <li key={topic.id} className="flex h-[18px] min-w-0 items-center gap-2">
-              <span
-                className="size-2 shrink-0 rounded-full"
-                style={{ background: swatch.node }}
-              />
-              <span className="truncate text-foreground">{topic.name}</span>
+            <li key={topic.id}>
+              <button
+                type="button"
+                data-topic-id={topic.id}
+                tabIndex={topic.id === tabStop ? 0 : -1}
+                aria-current={current ? 'true' : undefined}
+                aria-controls="atlas-graph"
+                aria-label={`${topic.name}, ${noteCount} ${notesWord}`}
+                className={`flex h-6 w-full min-w-0 items-center gap-2 rounded-sm px-1 text-left transition-colors duration-200 ${
+                  current ? 'bg-hover text-foreground' : 'text-foreground'
+                }`}
+              >
+                <span
+                  className={`size-2 shrink-0 rounded-full transition-transform duration-200 ${
+                    current ? 'scale-125' : ''
+                  }`}
+                  style={{ background: swatch.node }}
+                  aria-hidden
+                />
+                <span className="truncate">{topic.name}</span>
+              </button>
             </li>
           );
         })}
