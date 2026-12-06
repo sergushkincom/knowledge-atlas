@@ -71,6 +71,19 @@ input {
   }
 }
 
+@keyframes atlas-sheet-in {
+  from {
+    transform: translateY(16px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.atlas-sheet {
+  animation: atlas-sheet-in 180ms ease-out;
+}
+
 .note-arrive {
   animation-name: note-arrive;
   animation-timing-function: ease-out;
@@ -89,7 +102,8 @@ input {
     transition-duration: 0.01ms !important;
   }
 
-  .note-arrive {
+  .note-arrive,
+  .atlas-sheet {
     animation: none !important;
   }
 }

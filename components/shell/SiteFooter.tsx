@@ -22,16 +22,18 @@ export function SiteFooter() {
   return (
     <footer className="flex h-8 shrink-0 items-center justify-between gap-3 border-t border-border bg-surface px-3 text-[12px] text-muted">
       <p className="truncate max-sm:hidden">MIT licensed · Design prototype</p>
-      <nav aria-label="About this project" className="flex items-center gap-4 max-sm:w-full max-sm:justify-between">
+      <nav aria-label="About this project" className="flex min-w-0 items-center gap-3 max-sm:w-full max-sm:justify-between sm:gap-4">
         {LINKS.map((item) => (
           <a key={item.label} href={item.href} target="_blank" rel="noreferrer" className={`${link} flex items-center gap-1`}>
             {item.icon}
             {item.label}
           </a>
         ))}
-        <a href="https://sergushkin.com" target="_blank" rel="noreferrer" className={`${link} flex items-center gap-0.5`}>
-          Built by <span className="text-foreground">Denys Sergushkin</span>
-          <ArrowUpRight aria-hidden size={12} />
+        <a href="https://sergushkin.com" target="_blank" rel="noreferrer" className={`${link} flex min-w-0 items-center gap-0.5`}>
+          <span className="truncate">
+            Built by <span className="text-foreground">Denys Sergushkin</span>
+          </span>
+          <ArrowUpRight aria-hidden size={12} className="shrink-0" />
         </a>
       </nav>
     </footer>

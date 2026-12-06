@@ -90,8 +90,8 @@ export function CollectionViews({
       .sort((left, right) => right.note.updatedAt.localeCompare(left.note.updatedAt));
 
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="sticky top-0 flex h-8 items-center gap-3 border-b border-border bg-background px-4 text-[12px] text-muted">
+      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+        <div className="sticky top-0 hidden h-8 items-center gap-3 border-b border-border bg-background px-4 text-[12px] text-muted lg:flex">
           <span className="min-w-0 flex-1">Name</span>
           <span className="w-40 shrink-0">Topic</span>
           <span className="w-28 shrink-0">Updated</span>
@@ -109,23 +109,25 @@ export function CollectionViews({
                   onClick={() => onSelect(note.id)}
                   data-arrival-index={motion.index}
                   style={motion.style}
-                  className={`flex h-9 w-full items-center gap-3 px-4 text-left text-[14px] hover:bg-hover ${
+                  className={`flex min-h-12 w-full min-w-0 flex-col items-stretch gap-0.5 px-4 py-2 text-left text-[14px] hover:bg-hover lg:h-9 lg:min-h-0 lg:flex-row lg:items-center lg:gap-3 lg:py-0 ${
                     selected ? 'bg-hover' : ''
                   } ${motion.className}`}
                 >
-                  <span className="min-w-0 flex-1 truncate">
+                  <span className="min-w-0 truncate lg:flex-1">
                     <span className="mr-2" aria-hidden>
                       {note.icon ?? '📄'}
                     </span>
                     {note.title}
                   </span>
-                  <span className="flex w-40 shrink-0 items-center gap-1.5 truncate text-[13px] text-muted">
-                    {swatch ? (
-                      <span className="size-2 shrink-0 rounded-full" style={{ background: swatch.node }} />
-                    ) : null}
-                    {topic?.name ?? 'Unsorted'}
+                  <span className="flex min-w-0 items-center gap-2 lg:shrink-0 lg:gap-3">
+                    <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-[12px] text-muted lg:w-40 lg:flex-none lg:text-[13px]">
+                      {swatch ? (
+                        <span className="size-2 shrink-0 rounded-full" style={{ background: swatch.node }} />
+                      ) : null}
+                      {topic?.name ?? 'Unsorted'}
+                    </span>
+                    <span className="shrink-0 text-[12px] text-muted lg:w-28 lg:text-[13px]">{formatNoteDate(note.updatedAt)}</span>
                   </span>
-                  <span className="w-28 shrink-0 text-[13px] text-muted">{formatNoteDate(note.updatedAt)}</span>
                 </button>
               </li>
             );
@@ -137,7 +139,7 @@ export function CollectionViews({
 
   const tree = buildTopicTree(topics);
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+    <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-2">
       <ul>
         {tree.map(({ topic, depth }) => {
           const open = openTopicId === topic.id;
@@ -150,7 +152,7 @@ export function CollectionViews({
                 type="button"
                 aria-expanded={open}
                 onClick={() => setOpenTopicId(open ? null : topic.id)}
-                className="flex h-8 w-full items-center gap-1.5 rounded-md pr-2 text-left text-[14px] hover:bg-hover"
+                className="flex h-auto min-h-11 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 text-left text-[14px] hover:bg-hover lg:h-8 lg:min-h-0"
                 style={{ paddingLeft: 8 + depth * 16 }}
               >
                 <ChevronRight
@@ -171,14 +173,14 @@ export function CollectionViews({
                           type="button"
                           onClick={() => onSelect(note.id)}
                           data-arrival-index={motion.index}
-                          className={`flex h-8 w-full items-center gap-2 rounded-md pr-2 text-left text-[14px] hover:bg-hover ${
+                          className={`flex h-auto min-h-11 w-full min-w-0 items-center gap-2 rounded-md pr-2 text-left text-[14px] hover:bg-hover lg:h-8 lg:min-h-0 ${
                             selectedId === note.id ? 'bg-hover' : ''
                           } ${motion.className}`}
                           style={{ paddingLeft: 36 + depth * 16, ...motion.style }}
                         >
                           <span aria-hidden>{note.icon ?? '📄'}</span>
                           <span className="min-w-0 flex-1 truncate">{note.title}</span>
-                          <span className="shrink-0 text-[12px] text-muted">{SOURCE_LABELS[note.source]}</span>
+                          <span className="max-w-[42%] shrink-0 truncate text-[12px] text-muted lg:max-w-none">{SOURCE_LABELS[note.source]}</span>
                         </button>
                       </li>
                     );

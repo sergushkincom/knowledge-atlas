@@ -33,12 +33,12 @@ export function CommandPalette({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/50 px-4 pt-[12vh]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh]" onPointerDown={onClose}>
       <div
         role="dialog"
         aria-label="Search"
         className="w-full max-w-lg overflow-hidden rounded-md border border-border bg-elevated shadow-sm"
-        onMouseDown={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
       >
         <input
           ref={inputRef}

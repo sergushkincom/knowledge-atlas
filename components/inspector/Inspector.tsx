@@ -48,7 +48,7 @@ function CopyLinkButton({ noteId }: { noteId: string }) {
     <button
       type="button"
       onClick={() => void copyLink()}
-      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[13px] hover:bg-hover ${
+      className={`inline-flex min-h-11 items-center gap-1 rounded-md px-2 py-1 text-[13px] hover:bg-hover lg:min-h-0 ${
         copied > 0 ? 'text-foreground' : 'text-muted hover:text-foreground'
       }`}
     >
@@ -60,11 +60,18 @@ function CopyLinkButton({ noteId }: { noteId: string }) {
 
 function Property({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-8 items-start gap-2 py-1 text-[14px]">
-      <div className="w-[120px] shrink-0 pt-0.5 text-muted">{label}</div>
+    <div className="flex min-h-8 items-start gap-2 py-1 text-[14px] max-sm:flex-col max-sm:gap-1">
+      <div className="w-[120px] shrink-0 pt-0.5 text-muted max-sm:w-auto max-sm:pt-0">{label}</div>
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
+}
+
+const peekFrame =
+  'fixed inset-x-0 bottom-0 z-40 flex max-h-[min(62dvh,560px)] w-full flex-col rounded-t-2xl border-t border-border bg-background shadow-[0_-16px_40px_rgba(0,0,0,0.28)] sm:top-12 sm:right-0 sm:bottom-8 sm:left-auto sm:h-auto sm:max-h-none sm:w-[min(420px,100%)] sm:rounded-none sm:border-t-0 sm:border-l sm:shadow-[-12px_0_40px_rgba(0,0,0,0.28)] lg:static lg:top-auto lg:bottom-auto lg:z-auto lg:h-full lg:w-[420px] lg:shrink-0 lg:shadow-none';
+
+function PeekGrabber() {
+  return <div className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border sm:hidden" aria-hidden />;
 }
 
 export function Inspector({
@@ -96,15 +103,16 @@ export function Inspector({
   if (topic) {
     const rows = notesForTopic(notes, assignments, topic.id);
     return (
-      <aside className="flex h-full w-[420px] shrink-0 flex-col border-l border-border bg-background">
-        <div className="flex h-11 items-center justify-end px-2">
-          <button type="button" aria-label="Close" onClick={onClose} className="grid size-7 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground">
+      <aside className={peekFrame}>
+        <PeekGrabber />
+        <div className="flex min-h-12 items-center justify-end px-2 lg:h-11 lg:min-h-0">
+          <button type="button" aria-label="Close" onClick={onClose} className="grid size-11 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground lg:size-7">
             <X size={16} />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-12 pb-10">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-8 sm:px-8 lg:px-12 lg:pb-10">
           <div className="text-[56px] leading-none">{TOPIC_EMOJI[topic.id] ?? '📄'}</div>
-          <h2 className="mt-3 text-[32px] leading-tight font-bold tracking-tight">{topic.name}</h2>
+          <h2 className="mt-3 text-[32px] leading-tight font-bold tracking-tight break-words">{topic.name}</h2>
           <p className="mt-2 text-[15px] leading-6 text-muted">{topic.description}</p>
           <p className="mt-4 text-[14px] text-muted">{rows.length} notes</p>
           <ul className="mt-2">
@@ -113,7 +121,7 @@ export function Inspector({
                 <button
                   type="button"
                   onClick={() => onSelect(row.id)}
-                  className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[14px] hover:bg-hover"
+                  className="flex min-h-11 w-full items-center gap-2 rounded-md px-1 py-2 text-left text-[14px] hover:bg-hover lg:min-h-0 lg:py-1"
                 >
                   <span aria-hidden>{row.icon ?? '📄'}</span>
                   <span className="min-w-0 flex-1 truncate">{row.title}</span>
@@ -136,21 +144,22 @@ export function Inspector({
   const percent = Math.round(assignment.confidence * 100);
 
   return (
-    <aside className="flex h-full w-[420px] shrink-0 flex-col border-l border-border bg-background">
-      <div className="flex h-11 items-center justify-between gap-2 px-3">
-        <div className="flex min-w-0 items-center gap-1">
-          <a href={note.notionUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[13px] text-muted hover:bg-hover hover:text-foreground">
+    <aside className={peekFrame}>
+      <PeekGrabber />
+      <div className="flex min-h-12 items-center justify-between gap-2 px-2 lg:h-11 lg:min-h-0 lg:px-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
+          <a href={note.notionUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 py-1 text-[13px] text-muted hover:bg-hover hover:text-foreground lg:min-h-0">
             <ExternalLink size={13} /> Open in Notion
           </a>
           <CopyLinkButton key={note.id} noteId={note.id} />
         </div>
-        <button type="button" aria-label="Close" onClick={onClose} className="grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground">
+        <button type="button" aria-label="Close" onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground lg:size-7">
           <X size={16} />
         </button>
       </div>
-      <div className="flex-1 overflow-y-auto px-12 pb-12">
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-8 sm:px-8 lg:px-12 lg:pb-12">
         <div className="text-[56px] leading-none">{note.icon ?? '📄'}</div>
-        <h2 className="mt-3 text-[32px] leading-tight font-bold tracking-tight">{note.title}</h2>
+        <h2 className="mt-3 text-[32px] leading-tight font-bold tracking-tight break-words">{note.title}</h2>
 
         <div className="mt-6">
           <Property label="Source">{SOURCE_LABELS[note.source]}</Property>
@@ -158,7 +167,7 @@ export function Inspector({
             <button
               type="button"
               onClick={() => setMoving((open) => !open)}
-              className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 hover:bg-hover"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-hover lg:min-h-0 lg:py-0.5"
             >
               <span className="size-2 rounded-full" style={{ background: swatch.node }} />
               {primary?.name ?? 'Unsorted'}
@@ -176,7 +185,7 @@ export function Inspector({
                           action: { label: 'Undo', onClick: () => undoAtlas() },
                         });
                       }}
-                      className="flex w-full items-center gap-2 px-2 py-1 text-left text-[14px] hover:bg-hover"
+                      className="flex min-h-11 w-full items-center gap-2 px-2 py-2 text-left text-[14px] hover:bg-hover lg:min-h-0 lg:py-1"
                     >
                       <span aria-hidden>{TOPIC_EMOJI[item.id] ?? '📄'}</span>
                       {item.name}
@@ -201,7 +210,7 @@ export function Inspector({
             <button
               type="button"
               onClick={() => (assignment.locked ? unlockAssignment(note.id) : lockAssignment(note.id))}
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-hover"
+              className="inline-flex min-h-11 items-center gap-1 rounded-md px-1.5 py-1 hover:bg-hover lg:min-h-0 lg:py-0.5"
             >
               {assignment.locked ? <Lock size={13} /> : <LockOpen size={13} />}
               {assignment.locked ? 'Locked by you' : 'Unlocked'}
