@@ -10,7 +10,7 @@ A dark page of notes the AI has already sorted. Graph, List and Folder show the 
 
 ## Where things live
 
-- `components/shell/AtlasShell.tsx` is the page. Dropping a JSON notes file on it loads those notes the same way as **Load notes from file…**. While the file is over the page, a dashed area reads "Drop your notes". A file that is not valid notes shows the same error as the file picker.
+- `components/shell/AtlasShell.tsx` is the page. Dropping a JSON notes file on it loads those notes the same way as **Load notes from file…**. While the file is over the page, a dashed area reads "Drop your notes". A file that is not valid notes shows the same error as the file picker. Below 1024px the toolbar is one row: layer switches and the legend move into sheets, and the note peek is a bottom sheet under 640px (a side sheet from there up to 1024px). A finger can still drag a note onto another cluster.
 - `lib/arrival.ts` fades notes that land in Unsorted, one after another. `prefers-reduced-motion: reduce` shows them at once.
 - `components/graph/GraphCanvas.tsx` draws the graph and owns drag, drop, and the paint loop.
 - `components/graph/Legend.tsx` lists the clusters. Hover or keyboard focus there, or hover a cluster on the graph, and the two stay in step. The note count rolls. `lib/graph/clusterFocus.ts` eases that fade and picks the cluster under the pointer.
@@ -28,6 +28,8 @@ The open note stays in the address, so a reload or a shared link opens that note
 
 **Copy link** in the note peek copies that address. The label reads Copied, then goes back to Copy link. The link reopens a note the page already has. The Share button still only says the demo stays in the browser.
 
+On a narrow window the graph is the whole canvas. The legend starts closed, behind a Legend control, and the layer switches sit in a Layers sheet, so neither covers the clusters. Under 640px the peek is a bottom sheet: the reason, the topic list, and Undo in the top bar are all reachable with a finger. From 640px to 1024px the peek is a side sheet under the top bar. List and Folder rows stay inside the width. `prefers-reduced-motion: reduce` shows the sheet in place, with no slide. Share and Open in Notion are unchanged.
+
 ## Motion
 
 Changing a note's topic used to update membership immediately. The note was still sitting in the old cluster, so the new membrane spiked across the map to include it and the old one collapsed. Both outlines popped.
@@ -44,4 +46,4 @@ The note takes the new topic's color when it leaves. The flight is the part that
 
 ## Deliberately not built
 
-Notion sync, real model calls, editing note text, sharing, a phone layout. Same list as the README.
+Notion sync, real model calls, editing note text, sharing. Same list as the README.

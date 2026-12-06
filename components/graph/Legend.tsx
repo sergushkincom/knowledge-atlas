@@ -35,10 +35,13 @@ export function Legend({
   activeTopicId,
   onHoverTopic,
   onFocusTopic,
+  placement = 'overlay',
 }: {
   activeTopicId: string | null;
   onHoverTopic: (id: string | null) => void;
   onFocusTopic: (id: string | null) => void;
+  /** Overlay sits on the desktop graph. Sheet fills the phone legend panel. */
+  placement?: 'overlay' | 'sheet';
 }) {
   const notes = useAtlasStore((state) => state.notes);
   const topics = useAtlasStore((state) => state.topics);
@@ -101,8 +104,13 @@ export function Legend({
     buttons[next]?.focus();
   }
 
+  const frame =
+    placement === 'sheet'
+      ? 'w-full rounded-lg border border-border bg-surface px-3 py-2 text-[13px] text-muted'
+      : 'pointer-events-auto absolute bottom-3 left-3 z-10 w-[200px] rounded-lg border border-border bg-surface px-2.5 py-2 text-[12px] text-muted';
+
   return (
-    <div className="pointer-events-auto absolute bottom-3 left-3 z-10 w-[200px] rounded-lg border border-border bg-surface px-2.5 py-2 text-[12px] text-muted">
+    <div className={frame}>
       <p
         className="flex h-5 items-center gap-1 text-foreground"
         data-testid="cluster-note-count"
@@ -157,9 +165,9 @@ export function Legend({
                 aria-current={current ? 'true' : undefined}
                 aria-controls="atlas-graph"
                 aria-label={`${topic.name}, ${noteCount} ${notesWord}`}
-                className={`flex h-6 w-full min-w-0 items-center gap-2 rounded-sm px-1 text-left transition-colors duration-200 ${
-                  current ? 'bg-hover text-foreground' : 'text-foreground'
-                }`}
+                className={`flex w-full min-w-0 items-center gap-2 rounded-sm px-1 text-left transition-colors duration-200 ${
+                  placement === 'sheet' ? 'min-h-11 text-[14px]' : 'h-6'
+                } ${current ? 'bg-hover text-foreground' : 'text-foreground'}`}
               >
                 <span
                   className={`size-2 shrink-0 rounded-full transition-transform duration-200 ${

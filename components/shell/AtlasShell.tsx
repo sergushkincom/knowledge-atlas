@@ -2,12 +2,13 @@
 
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
-import { Folder, List, MoreHorizontal, Network, Redo2, Search, Star, Undo2 } from 'lucide-react';
+import { Folder, Info, List, MoreHorizontal, Network, Redo2, RefreshCw, Search, SlidersHorizontal, Star, Undo2 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import { CommandPalette } from '@/components/command/CommandPalette';
 import { Legend } from '@/components/graph/Legend';
 import type { GraphCanvasHandle } from '@/components/graph/GraphCanvas';
 import { Inspector } from '@/components/inspector/Inspector';
+import { MapSheet } from '@/components/shell/MapSheet';
 import { SiteFooter } from '@/components/shell/SiteFooter';
 import { ThemeSync } from '@/components/theme/ThemeSync';
 import { CollectionViews } from '@/components/views/CollectionViews';
@@ -91,6 +92,8 @@ export function AtlasShell() {
   const [live, setLive] = useState('');
   const [view, setView] = useState<AtlasView>('graph');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
   const [fileOver, setFileOver] = useState(false);
   const [legendHoverId, setLegendHoverId] = useState<string | null>(null);
   const [legendFocusId, setLegendFocusId] = useState<string | null>(null);
@@ -100,6 +103,10 @@ export function AtlasShell() {
 
   const select = useCallback((id: string | null) => {
     setFollowUrl(false);
+    if (id) {
+      setLegendOpen(false);
+      setLayersOpen(false);
+    }
     const note = useAtlasStore.getState().notes.find((item) => item.id === id);
     const previous = selectedRef.current;
     if (note) {
@@ -158,6 +165,8 @@ export function AtlasShell() {
       if (event.key === 'Escape') {
         setPaletteOpen(false);
         setMenuOpen(false);
+        setLegendOpen(false);
+        setLayersOpen(false);
         select(null);
       }
       if (!typing && event.key === '0') {
@@ -310,27 +319,29 @@ export function AtlasShell() {
       />
       <div className="sr-only" aria-live="polite">{live}</div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="relative flex h-11 shrink-0 items-center gap-2 px-3 text-[14px]">
-          <span className="text-muted">Knowledge</span>
-          <span className="text-muted">/</span>
-          <span>📄</span>
-          <span className="truncate">Notes</span>
-          <div className="ml-auto flex items-center gap-1">
+        <header className="relative flex h-12 shrink-0 items-center gap-1 px-2 text-[14px] lg:h-11 lg:gap-2 lg:px-3">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-muted">Knowledge</span>
+            <span className="shrink-0 text-muted">/</span>
+            <span className="shrink-0">📄</span>
+            <span className="truncate">Notes</span>
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 lg:gap-1">
             <span className="mr-2 hidden text-[13px] text-muted sm:inline">Edited just now</span>
             <button
               type="button"
               onClick={() => toast('This demo stays in your browser.')}
-              className="mr-1 h-7 rounded-md bg-accent px-3 text-[14px] font-medium text-white"
+              className="mr-1 h-11 rounded-md bg-accent px-3 text-[14px] font-medium text-white lg:h-7"
             >
               Share
             </button>
-            <button type="button" aria-label="Favorite" className="grid size-7 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground">
+            <button type="button" aria-label="Favorite" className="hidden size-11 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground sm:grid lg:size-7">
               <Star size={15} />
             </button>
-            <button type="button" aria-label="Undo" onClick={() => undoAtlas()} className="grid size-7 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground">
+            <button type="button" aria-label="Undo" onClick={() => undoAtlas()} className="grid size-11 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground lg:size-7">
               <Undo2 size={15} />
             </button>
-            <button type="button" aria-label="Redo" onClick={() => redoAtlas()} className="grid size-7 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground">
+            <button type="button" aria-label="Redo" onClick={() => redoAtlas()} className="grid size-11 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground lg:size-7">
               <Redo2 size={15} />
             </button>
             <button
@@ -338,7 +349,7 @@ export function AtlasShell() {
               aria-label="Page actions"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((open) => !open)}
-              className="grid size-7 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground"
+              className="grid size-11 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground lg:size-7"
             >
               <MoreHorizontal size={16} />
             </button>
@@ -419,7 +430,7 @@ export function AtlasShell() {
         </header>
         <div className="flex min-h-0 flex-1">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+            <div className="flex shrink-0 flex-nowrap items-center gap-0.5 border-b border-border px-1.5 py-1 lg:flex-wrap lg:gap-2 lg:px-3 lg:py-2">
               <div className="flex items-center gap-0.5" role="tablist" aria-label="View">
                 {VIEWS.map((item) => {
                   const Icon = item.icon;
@@ -430,13 +441,19 @@ export function AtlasShell() {
                       type="button"
                       role="tab"
                       aria-selected={selected}
-                      onClick={() => setView(item.id)}
-                      className={`flex h-7 items-center gap-1.5 rounded-md px-2 text-[14px] ${
+                      onClick={() => {
+                        setView(item.id);
+                        if (item.id !== 'graph') {
+                          setLegendOpen(false);
+                          setLayersOpen(false);
+                        }
+                      }}
+                      className={`flex h-11 w-11 items-center justify-center gap-1.5 rounded-md text-[14px] sm:w-auto sm:px-2 lg:h-7 ${
                         selected ? 'bg-hover text-foreground' : 'text-muted hover:bg-hover hover:text-foreground'
                       }`}
                     >
                       <Icon size={14} />
-                      {item.label}
+                      <span className="max-sm:sr-only">{item.label}</span>
                     </button>
                   );
                 })}
@@ -444,11 +461,19 @@ export function AtlasShell() {
               <button
                 type="button"
                 onClick={handleRecluster}
-                className="h-7 rounded-md px-2 text-[13px] text-muted hover:bg-hover hover:text-foreground"
+                aria-label="Re-sort"
+                className="grid size-11 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground sm:hidden"
+              >
+                <RefreshCw size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={handleRecluster}
+                className="hidden h-7 items-center rounded-md px-2 text-[13px] text-muted hover:bg-hover hover:text-foreground sm:inline-flex lg:h-7"
               >
                 Re-sort
               </button>
-              <label className="ml-auto flex h-7 min-w-52 max-w-sm flex-1 items-center gap-2 rounded-md px-2 hover:bg-hover">
+              <label className="ml-auto hidden h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-2 hover:bg-hover sm:flex lg:h-7 lg:min-w-52 lg:max-w-sm">
                 <Search size={13} className="shrink-0 text-muted" />
                 <input
                   value={query}
@@ -460,11 +485,62 @@ export function AtlasShell() {
                   }}
                   placeholder="Find a page, database, or property"
                   aria-label="Search notes"
-                  className="w-full bg-transparent text-[13px] outline-none placeholder:text-muted"
+                  className="w-full min-w-0 bg-transparent text-[13px] outline-none placeholder:text-muted"
                 />
               </label>
-              {view === 'graph'
-                ? LAYERS.map((layer) => {
+              <button
+                type="button"
+                aria-label="Search notes"
+                onClick={() => setPaletteOpen(true)}
+                className="ml-auto grid size-11 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground sm:hidden"
+              >
+                <Search size={16} />
+              </button>
+              {view === 'graph' ? (
+                <div className="flex items-center gap-0.5 lg:hidden">
+                  <button
+                    type="button"
+                    aria-expanded={layersOpen}
+                    aria-controls="atlas-layers-sheet"
+                    onClick={() => {
+                      setLegendOpen(false);
+                      setLayersOpen((open) => !open);
+                    }}
+                    className="flex h-11 w-11 items-center justify-center gap-1.5 rounded-md text-[13px] text-muted hover:bg-hover hover:text-foreground sm:w-auto sm:px-2"
+                  >
+                    <SlidersHorizontal size={16} />
+                    <span className="max-sm:sr-only">Layers</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-expanded={legendOpen}
+                    aria-controls="atlas-legend-sheet"
+                    onClick={() => {
+                      setLayersOpen(false);
+                      setLegendOpen((open) => !open);
+                      if (!legendOpen) {
+                        select(null);
+                      }
+                    }}
+                    className={`flex h-11 w-11 items-center justify-center gap-1.5 rounded-md text-[13px] hover:bg-hover sm:w-auto sm:px-2 ${
+                      legendOpen ? 'bg-hover text-foreground' : 'text-muted hover:text-foreground'
+                    }`}
+                  >
+                    <Info size={16} />
+                    <span className="max-sm:sr-only">Legend</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => graphRef.current?.fit()}
+                    className="flex h-11 w-11 items-center justify-center rounded-md text-[13px] text-muted hover:bg-hover hover:text-foreground sm:w-auto sm:px-2"
+                  >
+                    Fit
+                  </button>
+                </div>
+              ) : null}
+              {view === 'graph' ? (
+                <div className="hidden lg:contents">
+                  {LAYERS.map((layer) => {
                     const on = layers[layer.key];
                     return (
                       <button
@@ -485,40 +561,46 @@ export function AtlasShell() {
                         {layer.label}
                       </button>
                     );
-                  })
-                : null}
-              {view === 'graph' ? (
-                <button
-                  type="button"
-                  onClick={() => graphRef.current?.fit()}
-                  className="h-7 rounded-md px-2 text-[13px] text-muted hover:bg-hover hover:text-foreground"
-                >
-                  Fit
-                </button>
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => graphRef.current?.fit()}
+                    className="h-7 rounded-md px-2 text-[13px] text-muted hover:bg-hover hover:text-foreground"
+                  >
+                    Fit
+                  </button>
+                </div>
               ) : null}
             </div>
-            <div className={view === 'graph' ? 'relative min-h-0 flex-1' : 'hidden'}>
-              <GraphCanvas
-                ref={graphRef}
-                selectedId={selectedId}
-                query={query}
-                sources={sources}
-                onSelect={select}
-                onMoved={handleMoved}
-                onMerged={handleMerged}
-                onPinned={(id, x, y) => pinNode(id, x, y)}
-                onUnpinned={(id) => unpinNode(id)}
-                legendTopicId={legendTopicId}
-                activeTopicId={activeTopicId}
-                onGraphTopic={setGraphTopicId}
-              />
-              <Legend
-                activeTopicId={activeTopicId}
-                onHoverTopic={setLegendHoverId}
-                onFocusTopic={setLegendFocusId}
-              />
-              <p className="pointer-events-none absolute right-3 bottom-3 z-10 max-w-[220px] text-right text-[12px] leading-4 text-muted">
-                Click a node to focus it and see details. Drag to move, scroll to zoom, click empty space to reset.
+            <div className={view === 'graph' ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'}>
+              <div className="relative min-h-0 flex-1">
+                <GraphCanvas
+                  ref={graphRef}
+                  selectedId={selectedId}
+                  query={query}
+                  sources={sources}
+                  onSelect={select}
+                  onMoved={handleMoved}
+                  onMerged={handleMerged}
+                  onPinned={(id, x, y) => pinNode(id, x, y)}
+                  onUnpinned={(id) => unpinNode(id)}
+                  legendTopicId={legendTopicId}
+                  activeTopicId={activeTopicId}
+                  onGraphTopic={setGraphTopicId}
+                />
+                <div className="hidden lg:contents">
+                  <Legend
+                    activeTopicId={activeTopicId}
+                    onHoverTopic={setLegendHoverId}
+                    onFocusTopic={setLegendFocusId}
+                  />
+                </div>
+                <p className="pointer-events-none absolute right-3 bottom-3 z-10 hidden max-w-[220px] text-right text-[12px] leading-4 text-muted lg:block">
+                  Click a node to focus it and see details. Drag to move, scroll to zoom, click empty space to reset.
+                </p>
+              </div>
+              <p className="shrink-0 px-3 py-1.5 text-center text-[12px] leading-4 text-muted lg:hidden">
+                Tap a note to open it. Drag it onto another topic.
               </p>
             </div>
             {view === 'graph' ? null : (
@@ -545,6 +627,44 @@ export function AtlasShell() {
         </div>
         <SiteFooter />
       </div>
+      <MapSheet open={layersOpen && view === 'graph'} label="Layers" onClose={() => setLayersOpen(false)}>
+        <ul className="flex flex-col">
+          {LAYERS.map((layer) => {
+            const on = layers[layer.key];
+            return (
+              <li key={layer.key}>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={on}
+                  onClick={() => toggleLayer(layer.key)}
+                  className="flex min-h-11 w-full items-center gap-3 rounded-md px-1 text-left text-[14px] hover:bg-hover"
+                >
+                  <span className={`relative h-5 w-9 shrink-0 rounded-full ${on ? 'bg-accent' : 'bg-border'}`}>
+                    <span className={`absolute top-0.5 size-4 rounded-full bg-white ${on ? 'left-4' : 'left-0.5'}`} />
+                  </span>
+                  {layer.label}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <button
+          type="button"
+          onClick={() => graphRef.current?.fit()}
+          className="mt-2 flex min-h-11 w-full items-center rounded-md px-1 text-left text-[14px] text-muted hover:bg-hover hover:text-foreground"
+        >
+          Fit the graph
+        </button>
+      </MapSheet>
+      <MapSheet open={legendOpen && view === 'graph'} label="Legend" onClose={() => setLegendOpen(false)}>
+        <Legend
+          placement="sheet"
+          activeTopicId={activeTopicId}
+          onHoverTopic={setLegendHoverId}
+          onFocusTopic={setLegendFocusId}
+        />
+      </MapSheet>
       <CommandPalette
         open={paletteOpen}
         query={query}

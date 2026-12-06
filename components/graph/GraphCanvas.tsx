@@ -172,6 +172,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [settled, setSettled] = useState(false);
   const [hubMarker, setHubMarker] = useState('');
+  const [noteMarker, setNoteMarker] = useState('');
+  const compactRef = useRef(false);
 
   const viewRef = useRef({
     layers,
@@ -306,11 +308,21 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     }
     const measure = () => {
       setSize({ width: element.clientWidth, height: element.clientHeight });
+      compactRef.current = element.clientWidth < 1024;
+    };
+    const compactQuery = window.matchMedia('(max-width: 1023px)');
+    const syncCompact = () => {
+      compactRef.current = compactQuery.matches || element.clientWidth < 1024;
     };
     measure();
+    syncCompact();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    return () => observer.disconnect();
+    compactQuery.addEventListener('change', syncCompact);
+    return () => {
+      observer.disconnect();
+      compactQuery.removeEventListener('change', syncCompact);
+    };
   }, []);
 
   useEffect(() => {
@@ -381,7 +393,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
       fg.zoom(2.4, 450);
     },
     fit: () => {
-      fgRef.current?.zoomToFit(450, 72);
+      fgRef.current?.zoomToFit(450, compactRef.current ? 36 : 72);
     },
   }));
 
@@ -579,7 +591,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
       data-active-topic={activeTopicId ?? ''}
       data-graph-settled={settled ? 'true' : 'false'}
       data-hubs={hubMarker}
-      className="relative h-full w-full overflow-hidden"
+      data-notes={noteMarker}
+      className="relative h-full w-full touch-none overflow-hidden"
       onPointerMove={rememberPointer}
       onPointerDown={rememberPointer}
       onPointerUp={rememberPointer}
@@ -677,7 +690,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
           }
           context.restore();
         }}
-        nodePointerAreaPaint={(raw: SimNode, color: string, context: CanvasRenderingContext2D) => {
+        nodePointerAreaPaint={(
+          raw: SimNode,
+          color: string,
+          context: CanvasRenderingContext2D,
+          globalScale = 1,
+        ) => {
           const node = raw;
           if (node.x == null || node.y == null) {
             return;
@@ -688,9 +706,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
           if (node.kind === 'topic' && !viewRef.current.layers.topics) {
             return;
           }
+          // On a phone the painted dot is a few pixels. A finger needs a wider grab.
+          // zoomRef is the canvas scale; the shadow context is already scaled by it.
+          const scale = Math.max(zoomRef.current || globalScale || 1, 0.2);
+          const minRadius = compactRef.current ? 26 / scale : 8;
           context.fillStyle = color;
           context.beginPath();
-          context.arc(node.x, node.y, Math.max(node.radius, 8), 0, Math.PI * 2);
+          context.arc(node.x, node.y, Math.max(node.radius, minRadius), 0, Math.PI * 2);
           context.fill();
         }}
         linkVisibility={(raw: SimLink) => {
@@ -744,21 +766,29 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
             return;
           }
           fittedRef.current = true;
-          fgRef.current?.zoomToFit(500, 80);
+          fgRef.current?.zoomToFit(500, compactRef.current ? 36 : 80);
           settleTimer.current = window.setTimeout(() => {
             settleTimer.current = null;
             const fg = fgRef.current;
             const parts: string[] = [];
+            const notesOnScreen: string[] = [];
             if (fg) {
               for (const node of dataRef.current.nodes) {
-                if (node.kind !== 'topic' || node.x == null || node.y == null) {
+                if (node.x == null || node.y == null) {
                   continue;
                 }
                 const point = fg.graph2ScreenCoords(node.x, node.y);
-                parts.push(`${node.id}:${Math.round(point.x)}:${Math.round(point.y)}`);
+                const x = Math.round(point.x);
+                const y = Math.round(point.y);
+                if (node.kind === 'topic') {
+                  parts.push(`${node.id}:${x}:${y}`);
+                } else {
+                  notesOnScreen.push(`${node.id}:${x}:${y}:${node.topicId ?? ''}`);
+                }
               }
             }
             setHubMarker(parts.join(','));
+            setNoteMarker(notesOnScreen.join(','));
             setSettled(true);
           }, 700);
         }}

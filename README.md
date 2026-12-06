@@ -36,7 +36,8 @@ they mention. Layers for similarity, shared tags and shared people can be switch
 when you want them.
 
 **Question.** Click any note and a side peek opens with its topic, a confidence bar,
-and the AI's reason in plain words. The map keeps the rest of the width.
+and the AI's reason in plain words. The map keeps the rest of the width. On a phone
+the same peek is a bottom sheet, and the legend stays out of the way until you open it.
 
 **Overrule.** Drag a note into another cluster, or pick a topic from the peek. Drag
 one topic hub onto another to merge them. Every change can be undone with ⌘Z or from
@@ -94,7 +95,7 @@ A static comp could not have shown me that, because nothing in a static comp mov
 ## Deliberately not built
 
 Notion sync · real model calls · an AI re-sort pass · creating, renaming or nesting
-topics from the UI · editing note text · sharing · a phone layout.
+topics from the UI · editing note text · sharing.
 
 The data actions for topics exist; the controls don't. "Share" and "Open in Notion" are
 set dressing. None of these helps answer the question above.
@@ -116,8 +117,12 @@ what changed.
 | List   | Every note as a row: name, topic, updated date. |
 | Folder | Each topic as a folder. Open one to see its notes. |
 
-Search in the bar filters the current view, and ⌘K opens the same search. ⌘Z undoes a
-move or merge. Esc closes the peek or the menu. The ··· menu has source filters
+Search in the bar filters the current view, and ⌘K opens the same search. On a narrow
+screen the search is an icon that opens that same palette, and Layers and Legend are
+sheets so the graph is the first thing you see. Under 640px the note peek is a bottom
+sheet; you can still drag a note onto another topic with a finger. List and Folder
+keep their rows inside the screen. ⌘Z undoes a
+move or merge, and Undo in the top bar does the same. Esc closes the peek or the menu. The ··· menu has source filters
 (Meeting notes, Docs, Journal, Wiki, Tasks), **Load notes from file…** (see "Your own
 notes" below), and **Reset demo**.
 
