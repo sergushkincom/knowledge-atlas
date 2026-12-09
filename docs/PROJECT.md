@@ -24,6 +24,8 @@ A dark page of notes the AI has already sorted. Graph, List and Folder show the 
 
 Hovering a topic in the legend, or focusing it from the keyboard, brightens that cluster's outline and fades the others. The note count at the top of the legend rolls to how many notes sit in that topic. Hovering the cluster on the graph (the hub, a note in it, or the space inside the outline) lights the same legend row and rolls the same count. `prefers-reduced-motion: reduce` snaps the fade and the count.
 
+Double-click a cluster's membrane, or press Enter on its legend row, and the camera eases into that cluster. The other clusters lose their fill and notes and stay as colored outlines. The top of the page reads All notes → that cluster. All notes, Fit, or Escape (when the peek and menus are closed) eases back to the whole map. On a phone the same thing is a double-tap, or Enter in the legend sheet. `prefers-reduced-motion: reduce` jumps the camera instead of easing it. Search hits outside the open cluster stay visible.
+
 The open note stays in the address, so a reload or a shared link opens that note with the peek open. Choosing a note writes `?note=` and the note id with `history.replaceState`. A slug of the title works in that same place: `?note=hiring-sync` opens Hiring sync. An id that matches nothing is ignored and the peek stays shut. Closing the peek takes the query off the address.
 
 **Copy link** in the note peek copies that address. The label reads Copied, then goes back to Copy link. The link reopens a note the page already has. The Share button still only says the demo stays in the browser.

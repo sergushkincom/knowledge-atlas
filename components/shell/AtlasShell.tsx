@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Dr
 import { Folder, Info, List, MoreHorizontal, Network, Redo2, RefreshCw, Search, SlidersHorizontal, Star, Undo2 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import { CommandPalette } from '@/components/command/CommandPalette';
+import { ClusterBreadcrumb } from '@/components/graph/ClusterBreadcrumb';
 import { Legend } from '@/components/graph/Legend';
 import type { GraphCanvasHandle } from '@/components/graph/GraphCanvas';
 import { Inspector } from '@/components/inspector/Inspector';
@@ -17,6 +18,7 @@ import type { SearchHit } from '@/lib/search';
 import { SOURCE_LABELS } from '@/lib/selectors';
 import { FileSource, NotesFileError } from '@/lib/sources/notesSource';
 import { redoAtlas, undoAtlas, useAtlasStore } from '@/lib/store';
+import { topicSwatch } from '@/lib/theme/palette';
 import type { LayerVisibility, NoteSource } from '@/lib/types';
 
 const GraphCanvas = dynamic(
@@ -82,6 +84,10 @@ export function AtlasShell() {
   const graphRef = useRef<GraphCanvasHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const selectedRef = useRef<string | null>(null);
+  const focusedTopicRef = useRef<string | null>(null);
+  const overlayRef = useRef(false);
+  const leaveClusterRef = useRef<() => void>(() => undefined);
+  const fitGraphRef = useRef<() => void>(() => undefined);
   const hydrated = useAtlasHydrated();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [followUrl, setFollowUrl] = useState(true);
@@ -95,11 +101,19 @@ export function AtlasShell() {
   const [legendOpen, setLegendOpen] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
   const [fileOver, setFileOver] = useState(false);
+  overlayRef.current = paletteOpen || menuOpen || legendOpen || layersOpen;
   const [legendHoverId, setLegendHoverId] = useState<string | null>(null);
   const [legendFocusId, setLegendFocusId] = useState<string | null>(null);
   const [graphTopicId, setGraphTopicId] = useState<string | null>(null);
+  const [focusedTopicId, setFocusedTopicId] = useState<string | null>(null);
+  focusedTopicRef.current = focusedTopicId;
+  if (focusedTopicId && !topics.some((topic) => topic.id === focusedTopicId)) {
+    setFocusedTopicId(null);
+  }
+  const focusedTopic = focusedTopicId ? topics.find((topic) => topic.id === focusedTopicId) : undefined;
+  const focusedSwatch = focusedTopic ? topicSwatch(focusedTopic.color, theme) : null;
   const legendTopicId = legendHoverId ?? legendFocusId;
-  const activeTopicId = legendHoverId ?? graphTopicId ?? legendFocusId;
+  const activeTopicId = legendHoverId ?? graphTopicId ?? legendFocusId ?? focusedTopicId;
 
   const select = useCallback((id: string | null) => {
     setFollowUrl(false);
@@ -163,14 +177,21 @@ export function AtlasShell() {
         return;
       }
       if (event.key === 'Escape') {
+        const overlay = overlayRef.current;
+        const hadNote = selectedRef.current !== null;
         setPaletteOpen(false);
         setMenuOpen(false);
         setLegendOpen(false);
         setLayersOpen(false);
-        select(null);
+        if (hadNote) {
+          select(null);
+        }
+        if (!overlay && !hadNote) {
+          leaveClusterRef.current();
+        }
       }
       if (!typing && event.key === '0') {
-        graphRef.current?.fit();
+        fitGraphRef.current();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -216,8 +237,45 @@ export function AtlasShell() {
     } else {
       setQuery('');
     }
-    graphRef.current?.focus(hit.id);
+    showOnMap(hit.id);
   }
+
+  function leaveCluster() {
+    if (!focusedTopicRef.current) {
+      return;
+    }
+    setFocusedTopicId(null);
+    setLive('All notes');
+  }
+
+  function openCluster(id: string) {
+    if (focusedTopicRef.current === id) {
+      return;
+    }
+    setFocusedTopicId(id);
+    setLegendOpen(false);
+    setLayersOpen(false);
+    const name = useAtlasStore.getState().topics.find((topic) => topic.id === id)?.name ?? 'Cluster';
+    setLive(`${name}. Escape returns to all notes.`);
+  }
+
+  function fitGraph() {
+    const leaving = focusedTopicRef.current !== null;
+    graphRef.current?.fit();
+    if (leaving) {
+      setFocusedTopicId(null);
+      setLive('All notes');
+    }
+  }
+
+  function showOnMap(id: string) {
+    graphRef.current?.focus(id);
+    if (focusedTopicRef.current) {
+      setFocusedTopicId(null);
+    }
+  }
+  leaveClusterRef.current = leaveCluster;
+  fitGraphRef.current = fitGraph;
 
   function toggleSource(source: NoteSource) {
     setSources((current) => {
@@ -239,6 +297,7 @@ export function AtlasShell() {
       const loaded = await new FileSource(file).load();
       loadNotes(loaded);
       select(null);
+      setFocusedTopicId(null);
       setSources(null);
       const count = loaded.notes.length;
       const message = `Loaded ${count} ${count === 1 ? 'note' : 'notes'} from ${file.name}`;
@@ -320,11 +379,29 @@ export function AtlasShell() {
       <div className="sr-only" aria-live="polite">{live}</div>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="relative flex h-12 shrink-0 items-center gap-1 px-2 text-[14px] lg:h-11 lg:gap-2 lg:px-3">
+          {focusedTopic && focusedSwatch && view === 'graph' ? (
+            <span
+              aria-hidden
+              className="atlas-crumb absolute inset-x-0 bottom-0 h-px"
+              style={{ background: focusedSwatch.node }}
+            />
+          ) : null}
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-muted">Knowledge</span>
-            <span className="shrink-0 text-muted">/</span>
-            <span className="shrink-0">📄</span>
-            <span className="truncate">Notes</span>
+            {focusedTopic && focusedSwatch && view === 'graph' ? (
+              <ClusterBreadcrumb
+                name={focusedTopic.name}
+                dot={focusedSwatch.node}
+                label={focusedSwatch.label}
+                onBack={leaveCluster}
+              />
+            ) : (
+              <>
+                <span className="truncate text-muted">Knowledge</span>
+                <span className="shrink-0 text-muted">/</span>
+                <span className="shrink-0">📄</span>
+                <span className="truncate">Notes</span>
+              </>
+            )}
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-0.5 lg:gap-1">
             <span className="mr-2 hidden text-[13px] text-muted sm:inline">Edited just now</span>
@@ -405,6 +482,7 @@ export function AtlasShell() {
                   onClick={() => {
                     resetDemo();
                     setMenuOpen(false);
+                    setFocusedTopicId(null);
                     setLive('Demo reset');
                   }}
                   className="flex h-8 w-full items-center px-3 text-left text-muted hover:bg-hover hover:text-foreground"
@@ -446,6 +524,7 @@ export function AtlasShell() {
                         if (item.id !== 'graph') {
                           setLegendOpen(false);
                           setLayersOpen(false);
+                          setFocusedTopicId(null);
                         }
                       }}
                       className={`flex h-11 w-11 items-center justify-center gap-1.5 rounded-md text-[14px] sm:w-auto sm:px-2 lg:h-7 ${
@@ -531,7 +610,7 @@ export function AtlasShell() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => graphRef.current?.fit()}
+                    onClick={fitGraph}
                     className="flex h-11 w-11 items-center justify-center rounded-md text-[13px] text-muted hover:bg-hover hover:text-foreground sm:w-auto sm:px-2"
                   >
                     Fit
@@ -564,7 +643,7 @@ export function AtlasShell() {
                   })}
                   <button
                     type="button"
-                    onClick={() => graphRef.current?.fit()}
+                    onClick={fitGraph}
                     className="h-7 rounded-md px-2 text-[13px] text-muted hover:bg-hover hover:text-foreground"
                   >
                     Fit
@@ -587,20 +666,23 @@ export function AtlasShell() {
                   legendTopicId={legendTopicId}
                   activeTopicId={activeTopicId}
                   onGraphTopic={setGraphTopicId}
+                  focusedTopicId={focusedTopicId}
+                  onEnterCluster={openCluster}
                 />
                 <div className="hidden lg:contents">
                   <Legend
                     activeTopicId={activeTopicId}
                     onHoverTopic={setLegendHoverId}
                     onFocusTopic={setLegendFocusId}
+                    onOpenCluster={openCluster}
                   />
                 </div>
                 <p className="pointer-events-none absolute right-3 bottom-3 z-10 hidden max-w-[220px] text-right text-[12px] leading-4 text-muted lg:block">
-                  Click a node to focus it and see details. Drag to move, scroll to zoom, click empty space to reset.
+                  Double-click a cluster to enter it. Click a note for details. Drag to move, scroll to zoom, click empty space to reset.
                 </p>
               </div>
               <p className="shrink-0 px-3 py-1.5 text-center text-[12px] leading-4 text-muted lg:hidden">
-                Tap a note to open it. Drag it onto another topic.
+                Double-tap a cluster to open it. Tap a note, or drag it onto another topic.
               </p>
             </div>
             {view === 'graph' ? null : (
@@ -611,7 +693,7 @@ export function AtlasShell() {
                 selectedId={selectedId}
                 onSelect={(id) => {
                   select(id);
-                  graphRef.current?.focus(id);
+                  showOnMap(id);
                 }}
               />
             )}
@@ -620,7 +702,7 @@ export function AtlasShell() {
             selectedId={selectedId}
             onSelect={(id) => {
               select(id);
-              graphRef.current?.focus(id);
+              showOnMap(id);
             }}
             onClose={() => select(null)}
           />
@@ -651,7 +733,7 @@ export function AtlasShell() {
         </ul>
         <button
           type="button"
-          onClick={() => graphRef.current?.fit()}
+          onClick={fitGraph}
           className="mt-2 flex min-h-11 w-full items-center rounded-md px-1 text-left text-[14px] text-muted hover:bg-hover hover:text-foreground"
         >
           Fit the graph
@@ -663,6 +745,7 @@ export function AtlasShell() {
           activeTopicId={activeTopicId}
           onHoverTopic={setLegendHoverId}
           onFocusTopic={setLegendFocusId}
+          onOpenCluster={openCluster}
         />
       </MapSheet>
       <CommandPalette

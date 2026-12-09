@@ -15,14 +15,24 @@ import ForceGraph2D from 'react-force-graph-2d';
 import { arrivalOpacity } from '@/lib/arrival';
 import { buildGraph } from '@/lib/graph/buildGraph';
 import { createClusterForce, seededPosition, type ClusterBody } from '@/lib/graph/forces';
-import { buildClusterHulls, drawBubbleHull, type Point } from '@/lib/graph/hulls';
+import { bubbleMembrane, buildClusterHulls, drawBubbleHull, drawSmoothHull, type Point } from '@/lib/graph/hulls';
 import { findHubDropTarget, findNoteDropTarget, type HubPoint } from '@/lib/graph/hitTest';
 import {
   clusterAtPoint,
   clusterDimTopic,
+  clusterFramePadding,
   CLUSTER_DIM_ALPHA,
   CLUSTER_LINK_DIM_ALPHA,
   createAlphaEase,
+  focusMoveDuration,
+  FOCUS_ZOOM_MAX,
+  FOCUS_ZOOM_MIN,
+  frameCluster,
+  lockedHullLayers,
+  lockedLinkFactor,
+  lockedNodeAlpha,
+  membraneAtPoint,
+  OUTLINE_HUB_ALPHA,
   memberOfCluster,
   pointerCluster,
   type AlphaEase,
@@ -60,7 +70,7 @@ interface GraphApi {
   d3ReheatSimulation: () => void;
   centerAt: (x?: number, y?: number, duration?: number) => void;
   zoom: (scale?: number, duration?: number) => number;
-  zoomToFit: (duration?: number, padding?: number) => void;
+  zoomToFit: (duration?: number, padding?: number, nodeFilter?: (node: SimNode) => boolean) => void;
   graph2ScreenCoords: (x: number, y: number) => { x: number; y: number };
   screen2GraphCoords: (x: number, y: number) => { x: number; y: number };
 }
@@ -134,6 +144,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   /** Topic the legend row should show, from either side. */
   activeTopicId: string | null;
   onGraphTopic: (id: string | null) => void;
+  /** Cluster the camera is inside. Null is the full map. */
+  focusedTopicId: string | null;
+  onEnterCluster: (id: string) => void;
 }>(function GraphCanvas({
   selectedId,
   query,
@@ -146,6 +159,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   legendTopicId,
   activeTopicId,
   onGraphTopic,
+  focusedTopicId,
+  onEnterCluster,
 }, ref) {
   const notes = useAtlasStore((state) => state.notes);
   const topics = useAtlasStore((state) => state.topics);
@@ -167,7 +182,18 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   const motion = motionRef.current;
   const dragRef = useRef(false);
   const zoomRef = useRef(1);
+  const ownsReturn = useRef(false);
+  const skipReturn = useRef(false);
+  const focusedTopicPropRef = useRef<string | null>(null);
+  focusedTopicPropRef.current = focusedTopicId;
+  const onEnterClusterRef = useRef(onEnterCluster);
+  onEnterClusterRef.current = onEnterCluster;
+  const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
+  const frameFocusedRef = useRef<(topicId: string, duration: number) => void>(() => undefined);
+  const openMembraneRef = useRef<(clientX: number, clientY: number) => void>(() => undefined);
   const [size, setSize] = useState({ width: 800, height: 640 });
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
   const [chip, setChip] = useState<DropChip | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [settled, setSettled] = useState(false);
@@ -184,11 +210,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     hoverId: null as string | null,
     dropId: null as string | null,
     legendTopicId: null as string | null,
+    focusedTopicId: null as string | null,
     pointerInside: false,
     pointerButtons: 0,
     pointerPoint: null as { x: number; y: number } | null,
     pointerMode: null as PointerCluster['mode'],
     pointerTopic: null as string | null,
+    pointerKind: null as 'note' | 'topic' | 'hull' | 'empty' | null,
   });
   viewRef.current = {
     ...viewRef.current,
@@ -198,12 +226,14 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     sources,
     selectedId,
     legendTopicId,
+    focusedTopicId,
   };
 
   const fadeRef = useRef<{
     nodes: AlphaEase;
     links: AlphaEase;
     hulls: AlphaEase;
+    rims: AlphaEase;
     emphasis: AlphaEase;
   } | null>(null);
   if (fadeRef.current === null) {
@@ -211,6 +241,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
       nodes: createAlphaEase(),
       links: createAlphaEase(),
       hulls: createAlphaEase(),
+      rims: createAlphaEase(),
       emphasis: createAlphaEase(),
     };
   }
@@ -327,6 +358,36 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
 
   useEffect(() => {
     const fg = fgRef.current;
+    const duration = focusMoveDuration(prefersReducedMotion());
+    if (!focusedTopicId) {
+      if (ownsReturn.current) {
+        ownsReturn.current = false;
+        if (!skipReturn.current && fg) {
+          fg.zoomToFit(duration, compactRef.current ? 36 : 80);
+        }
+      }
+      skipReturn.current = false;
+      return;
+    }
+    ownsReturn.current = true;
+    skipReturn.current = false;
+    frameFocusedRef.current(focusedTopicId, duration);
+  }, [focusedTopicId]);
+
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) {
+      return;
+    }
+    const onDouble = (event: MouseEvent) => {
+      openMembraneRef.current(event.clientX, event.clientY);
+    };
+    wrap.addEventListener('dblclick', onDouble);
+    return () => wrap.removeEventListener('dblclick', onDouble);
+  }, []);
+
+  useEffect(() => {
+    const fg = fgRef.current;
     if (!fg) {
       return;
     }
@@ -384,16 +445,26 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
 
   useImperativeHandle(ref, () => ({
     focus: (id: string) => {
+      if (ownsReturn.current) {
+        skipReturn.current = true;
+        ownsReturn.current = false;
+      }
       const node = dataRef.current.nodes.find((item) => item.id === id);
       const fg = fgRef.current;
       if (!node || node.x == null || node.y == null || !fg) {
         return;
       }
-      fg.centerAt(node.x, node.y, 450);
-      fg.zoom(2.4, 450);
+      const duration = prefersReducedMotion() ? 0 : 450;
+      fg.centerAt(node.x, node.y, duration);
+      fg.zoom(2.4, duration);
     },
     fit: () => {
-      fgRef.current?.zoomToFit(450, compactRef.current ? 36 : 72);
+      if (ownsReturn.current) {
+        skipReturn.current = true;
+        ownsReturn.current = false;
+      }
+      const duration = prefersReducedMotion() ? 0 : 450;
+      fgRef.current?.zoomToFit(duration, compactRef.current ? 36 : 72);
     },
   }));
 
@@ -435,7 +506,21 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     return dataRef.current.nodes.find((node) => node.id === id);
   }
 
+  function filtering(): boolean {
+    const view = viewRef.current;
+    return view.query.trim().length > 0 || view.sources !== null;
+  }
+
+  function endpointMatches(id: string): boolean {
+    const node = nodeById(id);
+    return node ? isMatch(node) : false;
+  }
+
   function nodeTargetAlpha(node: SimNode): number {
+    const locked = lockedNodeAlpha(node, viewRef.current.focusedTopicId, isMatch(node), filtering());
+    if (locked !== null) {
+      return locked;
+    }
     const focused = focusedCluster();
     if (focused) {
       if (!isMatch(node)) {
@@ -457,6 +542,17 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     const source = endpointId(link.source);
     const target = endpointId(link.target);
     let alpha = Math.min(revealOf(source), revealOf(target));
+    const factor = lockedLinkFactor(
+      viewRef.current.focusedTopicId,
+      nodeById(source),
+      nodeById(target),
+      endpointMatches(source),
+      endpointMatches(target),
+      filtering(),
+    );
+    if (factor !== null) {
+      return alpha * factor;
+    }
     const focused = focusedCluster();
     if (focused) {
       const inside =
@@ -490,6 +586,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
       if (!view.pointerInside) {
         view.pointerMode = null;
         view.pointerTopic = null;
+        view.pointerKind = null;
         publishTopic(null);
       }
       return;
@@ -497,23 +594,77 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     const nodes = dataRef.current.nodes;
     const hovered = view.hoverId ? nodes.find((node) => node.id === view.hoverId) : undefined;
     let next: PointerCluster;
+    let kind: 'note' | 'topic' | 'hull' | 'empty';
     if (hovered?.kind === 'note') {
       next = pointerCluster({ kind: 'note', topicId: hovered.topicId ?? null });
+      kind = 'note';
     } else if (hovered?.kind === 'topic') {
       next = pointerCluster({ kind: 'topic', topicId: hovered.id });
+      kind = 'topic';
     } else if (view.pointerPoint) {
       const hullId = clusterAtPoint(view.pointerPoint.x, view.pointerPoint.y, hullsRef.current, hubsOf(nodes));
       next = hullId ? pointerCluster({ kind: 'hull', topicId: hullId }) : pointerCluster({ kind: 'empty' });
+      kind = hullId ? 'hull' : 'empty';
     } else {
       next = pointerCluster({ kind: 'empty' });
+      kind = 'empty';
     }
-    if (view.pointerMode === next.mode && view.pointerTopic === next.topicId) {
+    if (view.pointerMode === next.mode && view.pointerTopic === next.topicId && view.pointerKind === kind) {
       return;
     }
     view.pointerMode = next.mode;
     view.pointerTopic = next.topicId;
+    view.pointerKind = kind;
     publishTopic(next.topicId);
   }
+
+  function frameFocused(topicId: string, duration: number) {
+    const fg = fgRef.current;
+    if (!fg) {
+      return;
+    }
+    const viewport = sizeRef.current;
+    const padding = clusterFramePadding(viewport.width, viewport.height);
+    const hull = buildClusterHulls(dataRef.current.nodes.filter((node) => !motion.flying(node.id))).get(topicId);
+    if (hull) {
+      const frame = frameCluster(hull, viewport, padding, { min: FOCUS_ZOOM_MIN, max: FOCUS_ZOOM_MAX });
+      if (frame) {
+        fg.centerAt(frame.x, frame.y, duration);
+        fg.zoom(frame.scale, duration);
+        return;
+      }
+    }
+    fg.zoomToFit(duration, padding, (node: SimNode) => memberOfCluster(node, topicId));
+  }
+  frameFocusedRef.current = frameFocused;
+
+  function openMembrane(clientX: number, clientY: number) {
+    if (dragRef.current) {
+      return;
+    }
+    const fg = fgRef.current;
+    const canvas = wrapRef.current?.querySelector('canvas');
+    if (!fg || !canvas) {
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const point = fg.screen2GraphCoords(clientX - rect.left, clientY - rect.top);
+    const visible = dataRef.current.nodes.filter((node) => nodeTargetAlpha(node) > 0.05);
+    const id = membraneAtPoint(
+      point.x,
+      point.y,
+      hullsRef.current,
+      hubsOf(dataRef.current.nodes),
+      visible,
+      zoomRef.current || 1,
+      compactRef.current,
+    );
+    if (!id) {
+      return;
+    }
+    onEnterClusterRef.current(id);
+  }
+  openMembraneRef.current = openMembrane;
 
   function rememberPointer(event: { clientX: number; clientY: number; buttons: number }) {
     viewRef.current.pointerInside = true;
@@ -589,13 +740,27 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
       ref={wrapRef}
       id="atlas-graph"
       data-active-topic={activeTopicId ?? ''}
+      data-focused-topic={focusedTopicId ?? ''}
       data-graph-settled={settled ? 'true' : 'false'}
       data-hubs={hubMarker}
       data-notes={noteMarker}
       className="relative h-full w-full touch-none overflow-hidden"
       onPointerMove={rememberPointer}
       onPointerDown={rememberPointer}
-      onPointerUp={rememberPointer}
+      onPointerUp={(event) => {
+        rememberPointer(event);
+        if (event.pointerType === 'mouse') {
+          return;
+        }
+        const now = performance.now();
+        const prev = lastTap.current;
+        const here = { t: now, x: event.clientX, y: event.clientY };
+        lastTap.current = here;
+        if (!prev || now - prev.t > 350 || Math.hypot(here.x - prev.x, here.y - prev.y) > 30) {
+          return;
+        }
+        openMembrane(event.clientX, event.clientY);
+      }}
       onPointerLeave={(event) => {
         const next = event.relatedTarget;
         if (next instanceof Node && event.currentTarget.contains(next)) {
@@ -606,6 +771,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
         viewRef.current.pointerButtons = 0;
         viewRef.current.pointerMode = null;
         viewRef.current.pointerTopic = null;
+        viewRef.current.pointerKind = null;
         viewRef.current.hoverId = null;
         publishTopic(null);
         setTooltip(null);
@@ -621,8 +787,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
         warmupTicks={40}
         d3AlphaDecay={0.028}
         d3VelocityDecay={0.35}
-        minZoom={0.25}
-        maxZoom={6}
+        minZoom={FOCUS_ZOOM_MIN}
+        maxZoom={FOCUS_ZOOM_MAX}
         autoPauseRedraw={false}
         enableNodeDrag
         showPointerCursor
@@ -640,8 +806,17 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
           const hovered = node.id === viewRef.current.hoverId;
           const lift = motion.lift(node.id);
           const radius = node.radius * (1 + 0.14 * lift);
+          const bodyAlpha = nodeAlpha(node);
+          // A hub outside the open cluster keeps its name and loses the disk,
+          // so the colored rim is what you see.
+          const ghostHub =
+            node.kind === 'topic' &&
+            viewRef.current.focusedTopicId !== null &&
+            node.id !== viewRef.current.focusedTopicId &&
+            bodyAlpha > 0 &&
+            bodyAlpha <= OUTLINE_HUB_ALPHA + 0.02;
           context.save();
-          context.globalAlpha = nodeAlpha(node);
+          context.globalAlpha = ghostHub ? bodyAlpha * 0.35 : bodyAlpha;
           if (lift > 0.02) {
             context.beginPath();
             context.arc(node.x, node.y, radius + 3.5 / globalScale, 0, Math.PI * 2);
@@ -677,6 +852,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
           }
           const showLabel = node.kind === 'topic' || globalScale > 1.3 || selected || hovered;
           if (showLabel) {
+            if (ghostHub) {
+              context.globalAlpha = 0.8;
+            }
             const sizePx = node.kind === 'topic' ? 12 : 10;
             const labelY = node.y + radius + (node.kind === 'topic' ? 8 : 4) / globalScale;
             context.font = `${node.kind === 'topic' ? 600 : 400} ${sizePx / globalScale}px Inter, sans-serif`;
@@ -701,6 +879,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
             return;
           }
           if (revealOf(node.id) <= 0) {
+            return;
+          }
+          if (nodeTargetAlpha(node) <= 0.02) {
             return;
           }
           if (node.kind === 'topic' && !viewRef.current.layers.topics) {
@@ -757,6 +938,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
         }}
         onZoom={(transform: { k: number }) => {
           zoomRef.current = transform.k;
+          wrapRef.current?.setAttribute('data-zoom', transform.k.toFixed(3));
         }}
         onEngineTick={() => {
           remember(dataRef.current.nodes);
@@ -766,7 +948,15 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
             return;
           }
           fittedRef.current = true;
-          fgRef.current?.zoomToFit(500, compactRef.current ? 36 : 80);
+          const settledGraph = fgRef.current;
+          if (settledGraph) {
+            const topic = focusedTopicPropRef.current;
+            if (topic) {
+              frameFocusedRef.current(topic, focusMoveDuration(prefersReducedMotion()));
+            } else {
+              settledGraph.zoomToFit(500, compactRef.current ? 36 : 80);
+            }
+          }
           settleTimer.current = window.setTimeout(() => {
             settleTimer.current = null;
             const fg = fgRef.current;
@@ -809,14 +999,37 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
           for (const link of links) {
             fade.links.step(link.id, linkTargetAlpha(link), dt, reduced);
           }
+          const lockedId = viewRef.current.focusedTopicId;
           for (const topicId of hullsRef.current.keys()) {
-            fade.hulls.step(topicId, hullTargetAlpha(topicId), dt, reduced);
-            fade.emphasis.step(topicId, focusedCluster() === topicId ? 1 : 0, dt, reduced);
+            const hot =
+              viewRef.current.pointerKind === 'hull' &&
+              viewRef.current.pointerTopic === topicId &&
+              !dragRef.current;
+            const layers = lockedHullLayers(lockedId, topicId, hot);
+            fade.hulls.step(topicId, layers ? layers.fill : hullTargetAlpha(topicId), dt, reduced);
+            fade.rims.step(topicId, layers ? layers.rim : 0, dt, reduced);
+            const emphasisTarget = lockedId
+              ? hot && lockedId !== topicId
+                ? 1
+                : 0
+              : focusedCluster() === topicId
+                ? 1
+                : 0;
+            fade.emphasis.step(topicId, emphasisTarget, dt, reduced);
           }
           if (!viewRef.current.layers.topics) {
             return;
           }
-          for (const [topicId, hull] of hullsRef.current) {
+          const ordered = [...hullsRef.current.entries()].sort((a, b) => {
+            if (a[0] === lockedId) {
+              return 1;
+            }
+            if (b[0] === lockedId) {
+              return -1;
+            }
+            return 0;
+          });
+          for (const [topicId, hull] of ordered) {
             const topic = topicsById.get(topicId);
             if (!topic) {
               continue;
@@ -824,24 +1037,44 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
             const swatch = topicSwatch(topic.color, viewRef.current.theme);
             const glow = viewRef.current.dropId === topicId;
             const emphasis = fade.emphasis.get(topicId) ?? 0;
-            context.save();
-            context.globalAlpha = fade.hulls.get(topicId) ?? 1;
+            const fillA = fade.hulls.get(topicId) ?? 1;
+            const rimA = fade.rims.get(topicId) ?? 0;
+            const seed = topicId.split('').reduce((hash, char) => hash + char.charCodeAt(0), 0) / 40;
+            const time = performance.now() / 1000;
             try {
-              const seed = topicId.split('').reduce((hash, char) => hash + char.charCodeAt(0), 0) / 40;
-              drawBubbleHull(
-                context,
-                hull,
-                performance.now() / 1000,
-                seed,
-                swatch.hull,
-                glow || emphasis > 0.45 ? swatch.node : swatch.hullStroke,
-                (glow ? 2.4 : 1 + 1.7 * emphasis) / globalScale,
-                reduced,
-              );
+              if (fillA > 0.02) {
+                context.save();
+                try {
+                  context.globalAlpha = fillA;
+                  drawBubbleHull(
+                    context,
+                    hull,
+                    time,
+                    seed,
+                    swatch.hull,
+                    glow || emphasis > 0.45 ? swatch.node : swatch.hullStroke,
+                    (glow ? 2.4 : 1 + 1.7 * emphasis) / globalScale,
+                    reduced,
+                  );
+                } finally {
+                  context.restore();
+                }
+              }
+              if (rimA > 0.02) {
+                const membrane = reduced ? hull : bubbleMembrane(hull, time, seed);
+                const width = (1.25 + 0.75 * emphasis) / globalScale;
+                context.save();
+                try {
+                  context.globalAlpha = rimA * 0.28;
+                  drawSmoothHull(context, membrane, 'rgba(0,0,0,0)', swatch.node, width * 2.6);
+                  context.globalAlpha = rimA;
+                  drawSmoothHull(context, membrane, 'rgba(0,0,0,0)', swatch.node, width);
+                } finally {
+                  context.restore();
+                }
+              }
             } catch {
               // A paint error must not stop the canvas loop.
-            } finally {
-              context.restore();
             }
           }
         }}
