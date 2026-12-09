@@ -91,8 +91,8 @@ test.describe('phone', () => {
     await page.goto('/');
     await expect(page.locator('#atlas-graph canvas')).toBeVisible();
     await expect(page.getByRole('list', { name: 'Clusters' })).toHaveCount(0);
-    await expect(page.getByText('Tap a note to open it. Drag it onto another topic.')).toBeVisible();
-    await expect(page.getByText('Click a node to focus it and see details.')).toBeHidden();
+    await expect(page.getByText('Double-tap a cluster to open it. Tap a note, or drag it onto another topic.')).toBeVisible();
+    await expect(page.getByText('Double-click a cluster to enter it.')).toBeHidden();
     await expectNoHorizontalScroll(page);
 
     await page.getByRole('button', { name: 'Legend', exact: true }).click();

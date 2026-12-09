@@ -1,7 +1,7 @@
 # Knowledge Atlas
 
 <!-- coverage-badge:start -->
-[![Coverage](https://img.shields.io/badge/coverage-67.5%25-yellow?style=flat)](https://github.com/sergushkincom/knowledge-atlas/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/badge/coverage-69.5%25-yellow?style=flat)](https://github.com/sergushkincom/knowledge-atlas/actions/workflows/ci.yml)
 <!-- coverage-badge:end -->
 
 **The question:** what if the way an AI sorted your notes were something you could
@@ -113,7 +113,7 @@ what changed.
 
 | View   | What it shows |
 | ------ | ------------- |
-| Graph  | Clusters of notes. Drag a note into another topic to correct the AI. Drag a topic hub onto another to merge them. Double-click a pinned note to release it. |
+| Graph  | Clusters of notes. Double-click a cluster to focus it; the others fade to outlines, and All notes or Escape returns to the full map. Drag a note into another topic to correct the AI. Drag a topic hub onto another to merge them. Double-click a pinned note to release it. |
 | List   | Every note as a row: name, topic, updated date. |
 | Folder | Each topic as a folder. Open one to see its notes. |
 
@@ -122,7 +122,7 @@ screen the search is an icon that opens that same palette, and Layers and Legend
 sheets so the graph is the first thing you see. Under 640px the note peek is a bottom
 sheet; you can still drag a note onto another topic with a finger. List and Folder
 keep their rows inside the screen. ⌘Z undoes a
-move or merge, and Undo in the top bar does the same. Esc closes the peek or the menu. The ··· menu has source filters
+move or merge, and Undo in the top bar does the same. Esc closes the peek or the menu, and leaves a focused cluster when those are already closed. The ··· menu has source filters
 (Meeting notes, Docs, Journal, Wiki, Tasks), **Load notes from file…** (see "Your own
 notes" below), and **Reset demo**.
 

@@ -35,11 +35,14 @@ export function Legend({
   activeTopicId,
   onHoverTopic,
   onFocusTopic,
+  onOpenCluster,
   placement = 'overlay',
 }: {
   activeTopicId: string | null;
   onHoverTopic: (id: string | null) => void;
   onFocusTopic: (id: string | null) => void;
+  /** Enter or click opens the cluster. The same control on a phone sheet. */
+  onOpenCluster: (id: string) => void;
   /** Overlay sits on the desktop graph. Sheet fills the phone legend panel. */
   placement?: 'overlay' | 'sheet';
 }) {
@@ -57,6 +60,7 @@ export function Legend({
   const count = active ? (counts.get(active.id) ?? 0) : notes.length;
   const copy = clusterCountCopy(count, active?.name ?? null);
   const tabStop = tabId ?? rows[0]?.topic.id;
+  const hintId = placement === 'sheet' ? 'cluster-key-hint-sheet' : 'cluster-key-hint';
   const ink = theme === 'dark' ? '#E6E6E6' : '#191919';
   const faint = theme === 'dark' ? 'rgba(180, 180, 180, 0.9)' : 'rgba(70, 70, 70, 0.9)';
   const link = 'rgba(140, 170, 210, 0.95)';
@@ -124,9 +128,13 @@ export function Legend({
         </span>
       </p>
       <div ref={liveRef} className="sr-only" aria-live="polite" aria-atomic="true" />
+      <p id={hintId} className="sr-only">
+        Press Enter to focus a cluster. Escape returns to all notes.
+      </p>
       <ul
         ref={listRef}
         aria-label="Clusters"
+        aria-describedby={hintId}
         className="mt-1 flex flex-col gap-0.5"
         onPointerMove={(event) => {
           const id = topicIdFrom(event.target);
@@ -165,6 +173,7 @@ export function Legend({
                 aria-current={current ? 'true' : undefined}
                 aria-controls="atlas-graph"
                 aria-label={`${topic.name}, ${noteCount} ${notesWord}`}
+                onClick={() => onOpenCluster(topic.id)}
                 className={`flex w-full min-w-0 items-center gap-2 rounded-sm px-1 text-left transition-colors duration-200 ${
                   placement === 'sheet' ? 'min-h-11 text-[14px]' : 'h-6'
                 } ${current ? 'bg-hover text-foreground' : 'text-foreground'}`}
