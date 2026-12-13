@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const command = process.env.CI ? 'pnpm start' : 'pnpm build && pnpm start';
+const command = process.env.CI
+  ? 'node scripts/serve-out.mjs'
+  : 'pnpm build && node scripts/serve-out.mjs';
 
 export default defineConfig({
   testDir: 'e2e',

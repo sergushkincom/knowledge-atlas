@@ -1,0 +1,4 @@
+User-Agent: *
+Allow: /
+
+Sitemap: https://knowledge-atlas.pages.dev/sitemap.xml
