@@ -8,7 +8,7 @@ const inter = Inter({
 });
 
 const description = "AI-organized graph of a messy Notion workspace. Drag notes to correct the map.";
-const siteUrl = "https://knowledge-atlas.pages.dev";
+const siteUrl = "https://knowledge-atlas-abj.pages.dev";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
