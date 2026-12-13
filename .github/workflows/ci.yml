@@ -74,6 +74,41 @@ jobs:
       - name: Production build
         run: pnpm run build
 
+      - name: Static export guard
+        run: |
+          node --input-type=module <<'EOF'
+          import { existsSync, readdirSync, readFileSync } from 'node:fs';
+          import path from 'node:path';
+
+          const config = readFileSync('next.config.ts', 'utf8');
+          if (!/output:\s*['"]export['"]/.test(config)) {
+            console.error('next.config.ts is missing output: "export"');
+            process.exit(1);
+          }
+          if (!existsSync('out')) {
+            console.error('Build output directory out/ is missing');
+            process.exit(1);
+          }
+
+          function walk(dir) {
+            for (const entry of readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) {
+                if (entry.name === 'functions') {
+                  console.error(`Build output contains a functions directory: ${full}`);
+                  process.exit(1);
+                }
+                walk(full);
+              } else if (entry.name === '_worker.js') {
+                console.error(`Build output contains _worker.js: ${full}`);
+                process.exit(1);
+              }
+            }
+          }
+
+          walk('out');
+          EOF
+
       - name: Install Playwright browser
         run: pnpm exec playwright install --with-deps chromium
 

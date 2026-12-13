@@ -8,6 +8,10 @@ A dark page of notes the AI has already sorted. Graph, List and Folder show the 
 
 [DENYS: the sentence you actually want at the top, if this one is wrong.]
 
+## Hosting
+
+Cloudflare Pages at https://knowledge-atlas-abj.pages.dev. Static export only. Build command is `pnpm run build`, output directory is `out`. The old https://denys-knowledge-atlas.vercel.app stays up for now. No server code allowed.
+
 ## Where things live
 
 - `components/shell/AtlasShell.tsx` is the page. Dropping a JSON notes file on it loads those notes the same way as **Load notes from file…**. While the file is over the page, a dashed area reads "Drop your notes". A file that is not valid notes shows the same error as the file picker. Below 1024px the toolbar is one row: layer switches and the legend move into sheets, and the note peek is a bottom sheet under 640px (a side sheet from there up to 1024px). A finger can still drag a note onto another cluster.
