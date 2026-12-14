@@ -7,7 +7,7 @@
 **The question:** what if the way an AI sorted your notes were something you could
 see, question and overrule, and the AI then left your correction alone?
 
-[Live demo →](https://denys-knowledge-atlas.vercel.app)
+[Live demo →](https://knowledge-atlas-abj.pages.dev)
 
 ![Hiring sync dragged from Meetings into Interview prep: the peek switches to "Moved by you" and "Locked by you", then Undo puts it back in Meetings at 46%, unlocked](./docs/move-lock-undo.gif)
 
@@ -185,7 +185,6 @@ const note = {
   people: ['Lena'],
   tags: ['kickoff'],
   links: [],
-  notionUrl: 'https://www.notion.so/knowledge-atlas/note-kickoff',
 };
 
 const topic = {
@@ -208,9 +207,10 @@ const assignment = {
 };
 ```
 
-These objects match `noteSchema`, `topicSchema`, and `assignmentSchema`. The
-bundled topics start at the top of `data/seedAssignments.ts`, and `buildNotes` in
-`data/seed.ts` fills in the same note fields.
+These objects match `topicSchema` and `assignmentSchema`. Add a `notionUrl` and
+the note matches `noteSchema` too. The bundled topics start at the top of
+`data/seedAssignments.ts`, and `buildNotes` in `data/seed.ts` fills in the same
+note fields.
 
 Notes reload from the files. Topics, assignments, layouts, and settings stay in
 localStorage under the key `knowledge-atlas`. After you change the seed, click
@@ -246,4 +246,4 @@ just enough to feel the interaction.
 
 ## Live demo
 
-Try it at [denys-knowledge-atlas.vercel.app](https://denys-knowledge-atlas.vercel.app)
+Try it at [knowledge-atlas-abj.pages.dev](https://knowledge-atlas-abj.pages.dev)
