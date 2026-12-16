@@ -47,6 +47,7 @@ test('the legend and the graph share a cluster', async ({ page }) => {
   const canvas = graph.locator('canvas');
   const canvasBox = await canvas.boundingBox();
   const legendBox = await page.getByRole('list', { name: 'Clusters' }).boundingBox();
+  const overviewBox = await page.getByTestId('atlas-minimap').boundingBox();
   expect(canvasBox).not.toBeNull();
   if (!canvasBox) {
     return;
@@ -72,7 +73,13 @@ test('the legend and the graph share a cluster', async ({ page }) => {
         item.left <= legendBox.x + legendBox.width &&
         item.top >= legendBox.y &&
         item.top <= legendBox.y + legendBox.height;
-      return inside && !onLegend;
+      const onOverview =
+        overviewBox !== null &&
+        item.left >= overviewBox.x &&
+        item.left <= overviewBox.x + overviewBox.width &&
+        item.top >= overviewBox.y &&
+        item.top <= overviewBox.y + overviewBox.height;
+      return inside && !onLegend && !onOverview;
     });
   expect(spot).toBeTruthy();
   if (!spot) {
