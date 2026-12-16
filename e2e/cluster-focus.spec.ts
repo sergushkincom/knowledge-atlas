@@ -69,6 +69,7 @@ test('double-click a cluster membrane to enter it', async ({ page }) => {
   const hubList = points(hubs);
   const noteList = points(notes);
   const legend = await page.getByRole('list', { name: 'Clusters' }).boundingBox();
+  const overview = await page.getByTestId('atlas-minimap').boundingBox();
   // Just outside the outermost note, still inside the membrane's padding.
   const clear = 12 * zoom;
 
@@ -104,7 +105,13 @@ test('double-click a cluster membrane to enter it', async ({ page }) => {
         item.x <= legend.x - box.x + legend.width &&
         item.y >= legend.y - box.y &&
         item.y <= legend.y - box.y + legend.height;
-      return clearOfNodes && inside && !onLegend;
+      const onOverview =
+        overview !== null &&
+        item.x >= overview.x - box.x &&
+        item.x <= overview.x - box.x + overview.width &&
+        item.y >= overview.y - box.y &&
+        item.y <= overview.y - box.y + overview.height;
+      return clearOfNodes && inside && !onLegend && !onOverview;
     });
 
   expect(spot).toBeTruthy();

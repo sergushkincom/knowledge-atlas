@@ -12,6 +12,7 @@ import {
   type Ref,
 } from 'react';
 import ForceGraph2D from 'react-force-graph-2d';
+import { Minimap, type MinimapHandle } from '@/components/graph/Minimap';
 import { arrivalOpacity } from '@/lib/arrival';
 import { buildGraph } from '@/lib/graph/buildGraph';
 import { createClusterForce, seededPosition, type ClusterBody } from '@/lib/graph/forces';
@@ -39,7 +40,7 @@ import {
   type PointerCluster,
 } from '@/lib/graph/clusterFocus';
 import { createClusterMotion, prefersReducedMotion, type ClusterMotion } from '@/lib/graph/motion';
-import { topicSwatch } from '@/lib/theme/palette';
+import { themeBackgrounds, topicSwatch } from '@/lib/theme/palette';
 import { useAtlasStore } from '@/lib/store';
 import type { EdgeKind, LayerVisibility, NoteSource, ThemeName, TopicColor } from '@/lib/types';
 
@@ -68,8 +69,8 @@ interface SimLink {
 interface GraphApi {
   d3Force: (name: string, fn?: object | null) => unknown;
   d3ReheatSimulation: () => void;
-  centerAt: (x?: number, y?: number, duration?: number) => void;
-  zoom: (scale?: number, duration?: number) => number;
+  centerAt: (x?: number, y?: number, duration?: number) => { x: number; y: number } | null;
+  zoom: (scale?: number, duration?: number) => number | null;
   zoomToFit: (duration?: number, padding?: number, nodeFilter?: (node: SimNode) => boolean) => void;
   graph2ScreenCoords: (x: number, y: number) => { x: number; y: number };
   screen2GraphCoords: (x: number, y: number) => { x: number; y: number };
@@ -171,6 +172,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   const theme = useAtlasStore((state) => state.settings.theme);
 
   const wrapRef = useRef<HTMLDivElement>(null);
+  const minimapRef = useRef<MinimapHandle>(null);
   const fgRef = useRef<GraphApi | null>(null);
   const positions = useRef(new Map<string, { x: number; y: number }>());
   const hullsRef = useRef(new Map<string, Point[]>());
@@ -735,7 +737,58 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
 
   const background = theme === 'dark' ? '#191919' : '#ffffff';
 
+  function publishMinimap() {
+    const fg = fgRef.current;
+    const center = fg?.centerAt() ?? null;
+    const scale = fg?.zoom() ?? null;
+    const camera =
+      center &&
+      typeof scale === 'number' &&
+      scale > 0 &&
+      Number.isFinite(center.x) &&
+      Number.isFinite(center.y)
+        ? { k: scale, x: center.x, y: center.y }
+        : null;
+    const colors = new Map<string, string>();
+    for (const topic of topicsById.values()) {
+      colors.set(topic.id, topicSwatch(topic.color, viewRef.current.theme).node);
+    }
+    minimapRef.current?.paint({
+      hulls: hullsRef.current,
+      nodes: dataRef.current.nodes,
+      colors,
+      hubs: hubsOf(dataRef.current.nodes),
+      camera,
+      viewport: sizeRef.current,
+      background: themeBackgrounds[viewRef.current.theme].surface,
+      focusedId: viewRef.current.focusedTopicId,
+    });
+  }
+
+  function focusFromMinimap(id: string) {
+    const duration = focusMoveDuration(prefersReducedMotion());
+    if (focusedTopicPropRef.current === id) {
+      frameFocusedRef.current(id, duration);
+      return;
+    }
+    onEnterClusterRef.current(id);
+  }
+
+  function zoomFromMinimap(deltaY: number) {
+    const fg = fgRef.current;
+    if (!fg || !Number.isFinite(deltaY)) {
+      return;
+    }
+    const scale = fg.zoom();
+    if (typeof scale !== 'number' || !(scale > 0)) {
+      return;
+    }
+    const next = Math.min(FOCUS_ZOOM_MAX, Math.max(FOCUS_ZOOM_MIN, scale * Math.exp(-deltaY * 0.0016)));
+    fg.zoom(next, 0);
+  }
+
   return (
+    <div className="relative h-full w-full">
     <div
       ref={wrapRef}
       id="atlas-graph"
@@ -936,9 +989,16 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
           }
           return null;
         }}
-        onZoom={(transform: { k: number }) => {
+        onZoom={(transform: { k: number; x?: number; y?: number }) => {
           zoomRef.current = transform.k;
-          wrapRef.current?.setAttribute('data-zoom', transform.k.toFixed(3));
+          const wrap = wrapRef.current;
+          if (!wrap) {
+            return;
+          }
+          wrap.setAttribute('data-zoom', transform.k.toFixed(3));
+          if (typeof transform.x === 'number' && typeof transform.y === 'number') {
+            wrap.setAttribute('data-center', `${transform.x.toFixed(1)},${transform.y.toFixed(1)}`);
+          }
         }}
         onEngineTick={() => {
           remember(dataRef.current.nodes);
@@ -1017,6 +1077,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
                 : 0;
             fade.emphasis.step(topicId, emphasisTarget, dt, reduced);
           }
+          publishMinimap();
           if (!viewRef.current.layers.topics) {
             return;
           }
@@ -1209,6 +1270,15 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
           <p className="truncate text-[11px] text-muted">{tooltip.meta}</p>
         </div>
       ) : null}
+    </div>
+      <Minimap
+        ref={minimapRef}
+        onPan={(x, y) => {
+          fgRef.current?.centerAt(x, y, 0);
+        }}
+        onZoomBy={zoomFromMinimap}
+        onFocusCluster={focusFromMinimap}
+      />
     </div>
   );
 });
