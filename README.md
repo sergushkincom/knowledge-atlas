@@ -230,6 +230,7 @@ pnpm test
 pnpm test:coverage
 pnpm coverage:badge
 pnpm lint
+node scripts/cost-guard.mjs
 ```
 
 `pnpm test:coverage` writes an HTML report to `coverage/` (not committed). The badge
@@ -238,6 +239,8 @@ into the badge. CI uploads the same report and fails if the badge has drifted.
 
 Built in my own time. Fake data throughout, no production code and nothing proprietary,
 just enough to feel the interaction.
+
+More of my work is at [sergushkin.dev](https://sergushkin.dev).
 
 ## Built with
 
