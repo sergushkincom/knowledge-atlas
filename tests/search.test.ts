@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { searchAtlas, type SearchHit } from '@/lib/search';
-import type { Note, Topic } from '@/lib/types';
+import { lowConfidenceHits, searchAtlas, type SearchHit } from '@/lib/search';
+import type { Assignment, Note, Topic } from '@/lib/types';
 
 const ISO = '2026-01-01T00:00:00.000Z';
 
@@ -259,5 +259,57 @@ describe('searchAtlas', () => {
     expect(searchAtlas('.', [note({ id: 'n', title: 'note.md' })], [])).toEqual([
       hit({ id: 'n', kind: 'note', label: 'note.md', hint: 'Docs', score: 86 }),
     ]);
+  });
+});
+
+function assignment(overrides: Partial<Assignment> & Pick<Assignment, 'noteId' | 'confidence'>): Assignment {
+  return {
+    topicId: 't',
+    secondaryTopicIds: [],
+    reason: 'Guess.',
+    origin: 'ai',
+    locked: false,
+    ...overrides,
+  };
+}
+
+describe('lowConfidenceHits', () => {
+  it('returns notes under 60%, lowest confidence first', () => {
+    const notes = [
+      note({ id: 'sure', title: 'Sure' }),
+      note({ id: 'low', title: 'Low' }),
+      note({ id: 'lower', title: 'Lower' }),
+      note({ id: 'edge', title: 'Edge' }),
+    ];
+    expect(lowConfidenceHits(notes, [
+      assignment({ noteId: 'sure', confidence: 0.82 }),
+      assignment({ noteId: 'low', confidence: 0.51 }),
+      assignment({ noteId: 'lower', confidence: 0.33 }),
+      assignment({ noteId: 'edge', confidence: 0.6 }),
+    ])).toEqual([
+      hit({ id: 'lower', kind: 'note', label: 'Lower', hint: '33%', score: 0.67 }),
+      hit({ id: 'low', kind: 'note', label: 'Low', hint: '51%', score: 0.49 }),
+    ]);
+  });
+
+  it('skips assignments whose note is missing and keeps duplicate titles', () => {
+    expect(lowConfidenceHits(
+      [note({ id: 'a', title: 'Untitled' }), note({ id: 'b', title: 'Untitled' })],
+      [
+        assignment({ noteId: 'missing', confidence: 0.2 }),
+        assignment({ noteId: 'b', confidence: 0.4 }),
+        assignment({ noteId: 'a', confidence: 0.4 }),
+      ],
+    )).toEqual([
+      hit({ id: 'a', kind: 'note', label: 'Untitled', hint: '40%', score: 0.6 }),
+      hit({ id: 'b', kind: 'note', label: 'Untitled', hint: '40%', score: 0.6 }),
+    ]);
+  });
+
+  it('returns nothing when every note is at or above the threshold', () => {
+    expect(lowConfidenceHits(
+      [note({ id: 'n', title: 'Note' })],
+      [assignment({ noteId: 'n', confidence: 0.6 })],
+    )).toEqual([]);
   });
 });

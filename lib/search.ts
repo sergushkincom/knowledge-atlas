@@ -1,4 +1,5 @@
-import type { Note, Topic } from '@/lib/types';
+import { LOW_CONFIDENCE_THRESHOLD } from '@/lib/constants';
+import type { Assignment, Note, Topic } from '@/lib/types';
 import { SOURCE_LABELS } from '@/lib/selectors';
 
 export type SearchKind = 'note' | 'topic' | 'person' | 'tag';
@@ -103,4 +104,32 @@ export function searchAtlas(query: string, notes: readonly Note[], topics: reado
     }
   }
   return unique;
+}
+
+/** Notes the model is unsure about, lowest confidence first. */
+export function lowConfidenceHits(
+  notes: readonly Note[],
+  assignments: readonly Assignment[],
+  threshold = LOW_CONFIDENCE_THRESHOLD,
+): SearchHit[] {
+  const notesById = new Map(notes.map((note) => [note.id, note]));
+  const hits: SearchHit[] = [];
+  for (const assignment of assignments) {
+    if (assignment.confidence >= threshold) {
+      continue;
+    }
+    const note = notesById.get(assignment.noteId);
+    if (!note) {
+      continue;
+    }
+    hits.push({
+      id: note.id,
+      kind: 'note',
+      label: note.title,
+      hint: `${Math.round(assignment.confidence * 100)}%`,
+      score: Math.round((1 - assignment.confidence) * 100) / 100,
+    });
+  }
+  hits.sort((left, right) => right.score - left.score || left.label.localeCompare(right.label) || left.id.localeCompare(right.id));
+  return hits;
 }
