@@ -29,7 +29,7 @@ export function SiteFooter() {
             {item.label}
           </a>
         ))}
-        <a href="https://sergushkin.com" target="_blank" rel="noreferrer" className={`${link} flex min-w-0 items-center gap-0.5`}>
+        <a href="https://sergushkin.dev" target="_blank" rel="noreferrer" className={`${link} flex min-w-0 items-center gap-0.5`}>
           <span className="truncate">
             Built by <span className="text-foreground">Denys Sergushkin</span>
           </span>
