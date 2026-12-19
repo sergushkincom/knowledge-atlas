@@ -1,7 +1,7 @@
 # Knowledge Atlas
 
 <!-- coverage-badge:start -->
-[![Coverage](https://img.shields.io/badge/coverage-71.4%25-yellowgreen?style=flat)](https://github.com/sergushkincom/knowledge-atlas/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/badge/coverage-71.6%25-yellowgreen?style=flat)](https://github.com/sergushkincom/knowledge-atlas/actions/workflows/ci.yml)
 <!-- coverage-badge:end -->
 
 **The question:** what if the way an AI sorted your notes were something you could
@@ -117,9 +117,11 @@ what changed.
 | List   | Every note as a row: name, topic, updated date. |
 | Folder | Each topic as a folder. Open one to see its notes. |
 
-Search in the bar filters the current view, and ⌘K opens the same search. On a narrow
-screen the search is an icon that opens that same palette, and Layers and Legend are
-sheets so the graph is the first thing you see. Under 640px the note peek is a bottom
+Search in the bar filters the current view, and ⌘K opens the same search. With an
+empty query the palette lists notes under 60%, lowest first, so you can jump to the
+ones that need a look. Arrow keys move the highlight, Enter opens it, Escape closes.
+On a narrow screen the search is an icon that opens that same palette, and Layers and
+Legend are sheets so the graph is the first thing you see. Under 640px the note peek is a bottom
 sheet; you can still drag a note onto another topic with a finger. List and Folder
 keep their rows inside the screen. ⌘Z undoes a
 move or merge, and Undo in the top bar does the same. Esc closes the peek or the menu, and leaves a focused cluster when those are already closed. The ··· menu has source filters
