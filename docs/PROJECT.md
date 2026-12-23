@@ -10,7 +10,7 @@ A dark page of notes the AI has already sorted. Graph, List and Folder show the 
 
 ## Hosting
 
-Cloudflare Pages at https://knowledge-atlas-abj.pages.dev. Static export only. Build command is `pnpm run build`, output directory is `out`. The old https://denys-knowledge-atlas.vercel.app stays up for now. No server code allowed.
+Cloudflare Pages at https://atlas.sergushkin.dev. Static export only. Build command is `pnpm run build`, output directory is `out`. No server code allowed.
 
 ## Where things live
 

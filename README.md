@@ -1,13 +1,13 @@
 # Knowledge Atlas
 
+[Live demo →](https://atlas.sergushkin.dev)
+
 <!-- coverage-badge:start -->
 [![Coverage](https://img.shields.io/badge/coverage-71.6%25-yellowgreen?style=flat)](https://github.com/sergushkincom/knowledge-atlas/actions/workflows/ci.yml)
 <!-- coverage-badge:end -->
 
 **The question:** what if the way an AI sorted your notes were something you could
 see, question and overrule, and the AI then left your correction alone?
-
-[Live demo →](https://knowledge-atlas-abj.pages.dev)
 
 ![Hiring sync dragged from Meetings into Interview prep: the peek switches to "Moved by you" and "Locked by you", then Undo puts it back in Meetings at 46%, unlocked](./docs/move-lock-undo.gif)
 
@@ -251,4 +251,4 @@ More of my work is at [sergushkin.dev](https://sergushkin.dev).
 
 ## Live demo
 
-Try it at [knowledge-atlas-abj.pages.dev](https://knowledge-atlas-abj.pages.dev)
+Try it at [atlas.sergushkin.dev](https://atlas.sergushkin.dev)
