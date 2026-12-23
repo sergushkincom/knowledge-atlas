@@ -17,6 +17,14 @@ import { arrivalOpacity } from '@/lib/arrival';
 import { buildGraph } from '@/lib/graph/buildGraph';
 import { createClusterForce, seededPosition, type ClusterBody } from '@/lib/graph/forces';
 import { bubbleMembrane, buildClusterHulls, drawBubbleHull, drawSmoothHull, type Point } from '@/lib/graph/hulls';
+import {
+  fitClusters,
+  LABEL_FONT_PX,
+  LABEL_HEIGHT,
+  LABEL_PADDING_X,
+  labelAnchor,
+  overlayInsets,
+} from '@/lib/graph/clusterLabel';
 import { findHubDropTarget, findNoteDropTarget, type HubPoint } from '@/lib/graph/hitTest';
 import {
   clusterAtPoint,
@@ -90,10 +98,24 @@ interface TooltipState {
 }
 
 const ACCENT = '#2383E2';
+/** Above 1.3 every note shows its title, so the full map stops short of that. */
+const FIT_ZOOM_MAX = 1.25;
 const AtlasGraph = ForceGraph2D as unknown as (props: Record<string, unknown> & { ref?: Ref<GraphApi> }) => ReactElement;
 
 function truncate(label: string, max = 28): string {
   return label.length <= max ? label : `${label.slice(0, max - 1)}…`;
+}
+
+let measureContext: CanvasRenderingContext2D | null = null;
+
+/** Screen width of a cluster's name tag. */
+function labelWidth(name: string): number {
+  measureContext ??= document.createElement('canvas').getContext('2d');
+  if (!measureContext) {
+    return 0;
+  }
+  measureContext.font = `600 ${LABEL_FONT_PX}px Inter, sans-serif`;
+  return measureContext.measureText(truncate(name)).width + LABEL_PADDING_X * 2;
 }
 
 function endpointId(value: string | SimNode | undefined): string {
@@ -177,6 +199,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   const positions = useRef(new Map<string, { x: number; y: number }>());
   const hullsRef = useRef(new Map<string, Point[]>());
   const fittedRef = useRef(false);
+  /** The camera keeps the whole map in view until the layout rests or the reader takes over. */
+  const followRef = useRef(true);
   const motionRef = useRef<ClusterMotion | null>(null);
   if (motionRef.current === null) {
     motionRef.current = createClusterMotion();
@@ -192,6 +216,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   onEnterClusterRef.current = onEnterCluster;
   const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
   const frameFocusedRef = useRef<(topicId: string, duration: number) => void>(() => undefined);
+  const fitAllRef = useRef<(duration: number) => void>(() => undefined);
   const openMembraneRef = useRef<(clientX: number, clientY: number) => void>(() => undefined);
   const [size, setSize] = useState({ width: 800, height: 640 });
   const sizeRef = useRef(size);
@@ -365,7 +390,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
       if (ownsReturn.current) {
         ownsReturn.current = false;
         if (!skipReturn.current && fg) {
-          fg.zoomToFit(duration, compactRef.current ? 36 : 80);
+          fitAllRef.current(duration);
         }
       }
       skipReturn.current = false;
@@ -373,6 +398,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     }
     ownsReturn.current = true;
     skipReturn.current = false;
+    followRef.current = false;
     frameFocusedRef.current(focusedTopicId, duration);
   }, [focusedTopicId]);
 
@@ -456,6 +482,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
       if (!node || node.x == null || node.y == null || !fg) {
         return;
       }
+      followRef.current = false;
       const duration = prefersReducedMotion() ? 0 : 450;
       fg.centerAt(node.x, node.y, duration);
       fg.zoom(2.4, duration);
@@ -466,7 +493,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
         ownsReturn.current = false;
       }
       const duration = prefersReducedMotion() ? 0 : 450;
-      fgRef.current?.zoomToFit(duration, compactRef.current ? 36 : 72);
+      fitAllRef.current(duration);
     },
   }));
 
@@ -640,6 +667,68 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   }
   frameFocusedRef.current = frameFocused;
 
+  function fitAll(duration: number) {
+    const fg = fgRef.current;
+    if (!fg) {
+      return;
+    }
+    const named = viewRef.current.layers.topics;
+    const hulls = buildClusterHulls(dataRef.current.nodes.filter((node) => !motion.flying(node.id)));
+    const items = [...hulls].map(([topicId, hull]) => ({
+      hull,
+      labelWidth: named ? labelWidth(topicsById.get(topicId)?.name ?? '') : 0,
+    }));
+    const viewport = sizeRef.current;
+    const frame = fitClusters(items, viewport, overlayInsets(viewport.width, compactRef.current), {
+      min: FOCUS_ZOOM_MIN,
+      max: FIT_ZOOM_MAX,
+    });
+    if (frame) {
+      fg.centerAt(frame.x, frame.y, duration);
+      fg.zoom(frame.scale, duration);
+    }
+  }
+  fitAllRef.current = fitAll;
+
+  /** Cluster names, painted after every node so nothing covers them. */
+  function paintClusterLabels(context: CanvasRenderingContext2D, globalScale: number) {
+    const view = viewRef.current;
+    if (!view.layers.topics) {
+      return;
+    }
+    const height = LABEL_HEIGHT / globalScale;
+    for (const node of dataRef.current.nodes) {
+      if (node.kind !== 'topic') {
+        continue;
+      }
+      const hull = hullsRef.current.get(node.id);
+      const anchor = hull ? labelAnchor(hull) : null;
+      if (!anchor) {
+        continue;
+      }
+      const swatch = topicSwatch(node.color, view.theme);
+      const width = labelWidth(node.label) / globalScale;
+      const bodyAlpha = nodeAlpha(node);
+      // A cluster outside the open one keeps a readable name on its outline.
+      const outlined = view.focusedTopicId !== null && node.id !== view.focusedTopicId;
+      context.save();
+      context.globalAlpha = outlined ? Math.max(bodyAlpha, 0.8) : bodyAlpha;
+      context.beginPath();
+      context.roundRect(anchor.x - width / 2, anchor.y, width, height, 6 / globalScale);
+      context.fillStyle = themeBackgrounds[view.theme].surface;
+      context.fill();
+      context.lineWidth = 1 / globalScale;
+      context.strokeStyle = swatch.hullStroke;
+      context.stroke();
+      context.font = `600 ${LABEL_FONT_PX / globalScale}px Inter, sans-serif`;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillStyle = swatch.label;
+      context.fillText(truncate(node.label), anchor.x, anchor.y + height / 2 + 0.5 / globalScale);
+      context.restore();
+    }
+  }
+
   function openMembrane(clientX: number, clientY: number) {
     if (dragRef.current) {
       return;
@@ -783,6 +872,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     if (typeof scale !== 'number' || !(scale > 0)) {
       return;
     }
+    followRef.current = false;
     const next = Math.min(FOCUS_ZOOM_MAX, Math.max(FOCUS_ZOOM_MIN, scale * Math.exp(-deltaY * 0.0016)));
     fg.zoom(next, 0);
   }
@@ -799,7 +889,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
       data-notes={noteMarker}
       className="relative h-full w-full touch-none overflow-hidden"
       onPointerMove={rememberPointer}
-      onPointerDown={rememberPointer}
+      onPointerDown={(event) => {
+        followRef.current = false;
+        rememberPointer(event);
+      }}
+      onWheel={() => {
+        followRef.current = false;
+      }}
       onPointerUp={(event) => {
         rememberPointer(event);
         if (event.pointerType === 'mouse') {
@@ -903,14 +999,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
             context.fillStyle = swatch.label;
             context.fill();
           }
-          const showLabel = node.kind === 'topic' || globalScale > 1.3 || selected || hovered;
-          if (showLabel) {
-            if (ghostHub) {
-              context.globalAlpha = 0.8;
-            }
-            const sizePx = node.kind === 'topic' ? 12 : 10;
-            const labelY = node.y + radius + (node.kind === 'topic' ? 8 : 4) / globalScale;
-            context.font = `${node.kind === 'topic' ? 600 : 400} ${sizePx / globalScale}px Inter, sans-serif`;
+          // Cluster names are painted last, in paintClusterLabels.
+          if (node.kind === 'note' && (globalScale > 1.3 || selected || hovered)) {
+            const labelY = node.y + radius + 4 / globalScale;
+            context.font = `400 ${10 / globalScale}px Inter, sans-serif`;
             context.textAlign = 'center';
             context.textBaseline = 'top';
             context.lineWidth = 3 / globalScale;
@@ -1002,6 +1094,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
         }}
         onEngineTick={() => {
           remember(dataRef.current.nodes);
+          if (followRef.current) {
+            fitAll(0);
+          }
         }}
         onEngineStop={() => {
           if (fittedRef.current) {
@@ -1013,10 +1108,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
             const topic = focusedTopicPropRef.current;
             if (topic) {
               frameFocusedRef.current(topic, focusMoveDuration(prefersReducedMotion()));
-            } else {
-              settledGraph.zoomToFit(500, compactRef.current ? 36 : 80);
+            } else if (followRef.current) {
+              fitAll(0);
             }
           }
+          followRef.current = false;
           settleTimer.current = window.setTimeout(() => {
             settleTimer.current = null;
             const fg = fgRef.current;
@@ -1139,6 +1235,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
             }
           }
         }}
+        onRenderFramePost={paintClusterLabels}
         onNodeHover={(raw: SimNode | null) => {
           const node = raw as SimNode | null;
           viewRef.current.hoverId = node?.id ?? null;
@@ -1274,6 +1371,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
       <Minimap
         ref={minimapRef}
         onPan={(x, y) => {
+          followRef.current = false;
           fgRef.current?.centerAt(x, y, 0);
         }}
         onZoomBy={zoomFromMinimap}
