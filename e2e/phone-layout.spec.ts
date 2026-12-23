@@ -237,3 +237,48 @@ test.describe('tablet', () => {
     await expectNoHorizontalScroll(page);
   });
 });
+
+for (const viewport of [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'desktop', width: 1440, height: 900 },
+]) {
+  test.describe(`fit on a ${viewport.name}`, () => {
+    test.use({ viewport: { width: viewport.width, height: viewport.height } });
+
+    test('the whole map is in view from the start, and again after Fit', async ({ page }) => {
+      const graph = page.locator('#atlas-graph');
+      const zoom = async () => Number(await graph.getAttribute('data-zoom'));
+
+      await page.goto('/');
+      await expect(graph.locator('canvas')).toBeVisible();
+      // The camera already follows the layout while it is still settling.
+      await expect.poll(zoom).toBeGreaterThan(0);
+      const early = await zoom();
+      await expect(page.locator('[data-graph-settled="true"]')).toBeVisible({ timeout: 20_000 });
+      const settled = await zoom();
+      expect(Math.abs(early - settled)).toBeLessThan(0.15);
+
+      const canvas = await graph.locator('canvas').boundingBox();
+      expect(canvas).not.toBeNull();
+      const marks = [
+        ...parseMarks(await graph.getAttribute('data-hubs')),
+        ...parseMarks(await graph.getAttribute('data-notes')),
+      ];
+      expect(marks.length).toBeGreaterThan(100);
+      // On a desktop the legend sits on the left and the minimap on the right.
+      const side = viewport.name === 'desktop' ? 200 : 8;
+      for (const mark of marks) {
+        expect(mark.x).toBeGreaterThan(side);
+        expect(mark.x).toBeLessThan(canvas!.width - side);
+        expect(mark.y).toBeGreaterThan(8);
+        expect(mark.y).toBeLessThan(canvas!.height - 8);
+      }
+
+      await page.mouse.move(canvas!.x + canvas!.width / 2, canvas!.y + 40);
+      await page.mouse.wheel(0, -600);
+      await expect.poll(zoom).toBeGreaterThan(settled + 0.2);
+      await page.getByRole('button', { name: 'Fit', exact: true }).click();
+      await expect.poll(async () => Math.abs((await zoom()) - settled)).toBeLessThan(0.02);
+    });
+  });
+}

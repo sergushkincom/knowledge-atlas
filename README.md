@@ -3,7 +3,7 @@
 [Live demo →](https://atlas.sergushkin.dev)
 
 <!-- coverage-badge:start -->
-[![Coverage](https://img.shields.io/badge/coverage-71.6%25-yellowgreen?style=flat)](https://github.com/sergushkincom/knowledge-atlas/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/badge/coverage-72.9%25-yellowgreen?style=flat)](https://github.com/sergushkincom/knowledge-atlas/actions/workflows/ci.yml)
 <!-- coverage-badge:end -->
 
 **The question:** what if the way an AI sorted your notes were something you could

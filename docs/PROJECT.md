@@ -18,6 +18,7 @@ Cloudflare Pages at https://atlas.sergushkin.dev. Static export only. Build comm
 - `lib/arrival.ts` fades notes that land in Unsorted, one after another. `prefers-reduced-motion: reduce` shows them at once.
 - `components/graph/GraphCanvas.tsx` draws the graph and owns drag, drop, and the paint loop.
 - `components/graph/Legend.tsx` lists the clusters. Hover or keyboard focus there, or hover a cluster on the graph, and the two stay in step. The note count rolls. `lib/graph/clusterFocus.ts` eases that fade and picks the cluster under the pointer.
+- `lib/graph/clusterLabel.ts` places a cluster's name tag and works out the camera that fits the whole map.
 - `lib/graph/hulls.ts` builds a cluster membrane and paints the soap-bubble outline.
 - `lib/graph/motion.ts` flies a moved note and eases those outlines.
 - `lib/graph/forces.ts` pulls a note toward its topic hub.
@@ -35,6 +36,8 @@ The open note stays in the address, so a reload or a shared link opens that note
 **Copy link** in the note peek copies that address. The label reads Copied, then goes back to Copy link. The link reopens a note the page already has. The Share button still only says the demo stays in the browser.
 
 On a narrow window the graph is the whole canvas. The legend starts closed, behind a Legend control, and the layer switches sit in a Layers sheet, so neither covers the clusters. Under 640px the peek is a bottom sheet: the reason, the topic list, and Undo in the top bar are all reachable with a finger. From 640px to 1024px the peek is a side sheet under the top bar. List and Folder rows stay inside the width. `prefers-reduced-motion: reduce` shows the sheet in place, with no slide. Share and Open in Notion are unchanged.
+
+Cluster names are small tags painted after every node, on the lower rim of the membrane, so no note covers them and they do not cover their own notes. The whole map is in view from the first frame: the camera follows the layout until it settles, or until you touch the map. That fit and the Fit button keep every cluster and its name inside the canvas. On a desktop the map stays clear of the legend on the left and the minimap on the right, on a tablet it starts below the minimap.
 
 ## Motion
 
