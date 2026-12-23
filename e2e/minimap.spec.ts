@@ -91,6 +91,35 @@ test('the frame follows zoom and a drag, and a cluster click focuses it', async 
   await expect(page.getByRole('navigation', { name: 'Cluster' })).toBeVisible();
 });
 
+test('a drag on the overview wins over a camera move that is still running', async ({ page }) => {
+  await openAtlas(page);
+  await page.getByRole('button', { name: /^Meetings,/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#atlas-graph')).toHaveAttribute('data-focused-topic', 'topic-meetings');
+  await page.waitForTimeout(900);
+
+  const box = await page.getByTestId('atlas-minimap').locator('canvas').boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) {
+    return;
+  }
+  // The return to the full map starts here and takes about half a second.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#atlas-graph')).toHaveAttribute('data-focused-topic', '');
+  const frame = await frameOf(page);
+  const from = { x: box.x + frame.x + frame.width / 2, y: box.y + frame.y + frame.height / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, from.y + 24, { steps: 3 });
+  await page.mouse.up();
+
+  await page.waitForTimeout(100);
+  const dropped = await centerOf(page);
+  await page.waitForTimeout(900);
+  const rested = await centerOf(page);
+  expect(Math.hypot(rested.x - dropped.x, rested.y - dropped.y)).toBeLessThan(1);
+});
+
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
 

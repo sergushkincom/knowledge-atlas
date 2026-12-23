@@ -201,6 +201,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   const fittedRef = useRef(false);
   /** The camera keeps the whole map in view until the layout rests or the reader takes over. */
   const followRef = useRef(true);
+  /** Animation frame of the camera move in progress, 0 when the camera rests. */
+  const flightRef = useRef(0);
   const motionRef = useRef<ClusterMotion | null>(null);
   if (motionRef.current === null) {
     motionRef.current = createClusterMotion();
@@ -483,9 +485,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
         return;
       }
       followRef.current = false;
-      const duration = prefersReducedMotion() ? 0 : 450;
-      fg.centerAt(node.x, node.y, duration);
-      fg.zoom(2.4, duration);
+      fly({ x: node.x, y: node.y, scale: 2.4 }, prefersReducedMotion() ? 0 : 450);
     },
     fit: () => {
       if (ownsReturn.current) {
@@ -647,6 +647,36 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     publishTopic(next.topicId);
   }
 
+  /** Moves the camera. The library's own animation cannot be stopped, so a drag would lose to it. */
+  function fly(to: { x: number; y: number; scale: number }, duration: number) {
+    cancelAnimationFrame(flightRef.current);
+    flightRef.current = 0;
+    const fg = fgRef.current;
+    const from = fg?.centerAt();
+    const fromScale = fg?.zoom();
+    if (!fg || !from || typeof fromScale !== 'number') {
+      return;
+    }
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = duration > 0 ? Math.min(1, Math.max(0, (now - start) / duration)) : 1;
+      const eased = 1 - (1 - t) ** 2;
+      fg.centerAt(from.x + (to.x - from.x) * eased, from.y + (to.y - from.y) * eased, 0);
+      fg.zoom(fromScale + (to.scale - fromScale) * eased, 0);
+      flightRef.current = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    step(start);
+  }
+
+  /** The reader moved the map: stop following the layout and stop any camera move in progress. */
+  function takeOver() {
+    followRef.current = false;
+    cancelAnimationFrame(flightRef.current);
+    flightRef.current = 0;
+  }
+
+  useEffect(() => () => cancelAnimationFrame(flightRef.current), []);
+
   function frameFocused(topicId: string, duration: number) {
     const fg = fgRef.current;
     if (!fg) {
@@ -658,8 +688,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     if (hull) {
       const frame = frameCluster(hull, viewport, padding, { min: FOCUS_ZOOM_MIN, max: FOCUS_ZOOM_MAX });
       if (frame) {
-        fg.centerAt(frame.x, frame.y, duration);
-        fg.zoom(frame.scale, duration);
+        fly(frame, duration);
         return;
       }
     }
@@ -684,8 +713,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
       max: FIT_ZOOM_MAX,
     });
     if (frame) {
-      fg.centerAt(frame.x, frame.y, duration);
-      fg.zoom(frame.scale, duration);
+      fly(frame, duration);
     }
   }
   fitAllRef.current = fitAll;
@@ -872,7 +900,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     if (typeof scale !== 'number' || !(scale > 0)) {
       return;
     }
-    followRef.current = false;
+    takeOver();
     const next = Math.min(FOCUS_ZOOM_MAX, Math.max(FOCUS_ZOOM_MIN, scale * Math.exp(-deltaY * 0.0016)));
     fg.zoom(next, 0);
   }
@@ -890,12 +918,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
       className="relative h-full w-full touch-none overflow-hidden"
       onPointerMove={rememberPointer}
       onPointerDown={(event) => {
-        followRef.current = false;
+        takeOver();
         rememberPointer(event);
       }}
-      onWheel={() => {
-        followRef.current = false;
-      }}
+      onWheelCapture={takeOver}
       onPointerUp={(event) => {
         rememberPointer(event);
         if (event.pointerType === 'mouse') {
@@ -1371,7 +1397,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
       <Minimap
         ref={minimapRef}
         onPan={(x, y) => {
-          followRef.current = false;
+          takeOver();
           fgRef.current?.centerAt(x, y, 0);
         }}
         onZoomBy={zoomFromMinimap}
