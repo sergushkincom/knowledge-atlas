@@ -1,4 +1,4 @@
 User-Agent: *
 Allow: /
 
-Sitemap: https://knowledge-atlas-abj.pages.dev/sitemap.xml
+Sitemap: https://atlas.sergushkin.dev/sitemap.xml

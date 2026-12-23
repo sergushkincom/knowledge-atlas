@@ -10,4 +10,4 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Hosting
 
-Cloudflare Pages at https://knowledge-atlas-abj.pages.dev. Static export only (`output: 'export'`). Build command is `pnpm run build`, output directory is `out`. The old https://denys-knowledge-atlas.vercel.app stays up for now. No server code: no API routes, middleware, server actions, ISR, Pages Functions (`functions/`), or `_worker.js`.
+Cloudflare Pages at https://atlas.sergushkin.dev. Static export only (`output: 'export'`). Build command is `pnpm run build`, output directory is `out`. No server code: no API routes, middleware, server actions, ISR, Pages Functions (`functions/`), or `_worker.js`.
