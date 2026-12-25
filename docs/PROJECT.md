@@ -23,7 +23,7 @@ Cloudflare Pages at https://atlas.sergushkin.dev. Static export only. Build comm
 - `lib/graph/motion.ts` flies a moved note and eases those outlines.
 - `lib/graph/forces.ts` pulls a note toward its topic hub.
 - `lib/actions.ts` and `lib/store.ts` store the move, the lock, undo, and re-sort.
-- `components/inspector/Inspector.tsx` is the side peek. Picking a topic there calls the same move as a drag. The open note is also kept in the address bar (`lib/noteLink.ts`).
+- `components/inspector/Inspector.tsx` is the side peek. Picking a topic there calls the same move as a drag. Cluster chips under the topic move the note in one click, and Undo on the toast puts it back. The peek labels AI confidence High or Uncertain from the stored score, using the same 60% line as the dashed ring (`lib/confidence.ts`). The open note is also kept in the address bar (`lib/noteLink.ts`).
 
 ## What is done
 
