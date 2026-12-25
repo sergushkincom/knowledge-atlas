@@ -6,8 +6,6 @@ Working notes for Knowledge Atlas. The README is the public explanation.
 
 A dark page of notes the AI has already sorted. Graph, List and Folder show the same notes. A correction in one shows up in the others. Doubt is drawn on the map: under 60% confidence the note gets a dashed ring. A note you move is locked (`origin: 'user'`, `locked: true`) so a later re-sort has to leave it alone.
 
-[DENYS: the sentence you actually want at the top, if this one is wrong.]
-
 ## Hosting
 
 Cloudflare Pages at https://atlas.sergushkin.dev. Static export only. Build command is `pnpm run build`, output directory is `out`. No server code allowed.
@@ -51,7 +49,7 @@ Membranes ease even when the corner count changes. Each outline is resampled to 
 
 The note takes the new topic's color when it leaves. The flight is the part that shows where it came from.
 
-[DENYS: say whether this feels right, and whether a merge or a re-sort should fly every note. Right now any topic change flies, including undo, merge, and re-sort.]
+Any topic change flies, including undo, merge, and re-sort. Open: whether a merge or a re-sort should fly every note.
 
 ## Deliberately not built
 
