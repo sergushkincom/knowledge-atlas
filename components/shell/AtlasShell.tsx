@@ -368,13 +368,18 @@ export function AtlasShell() {
         theme={theme}
         position="bottom-center"
         offset={48}
-        mobileOffset={{ bottom: 44 }}
+        mobileOffset={{
+          bottom: selectedId ? 'calc(min(62dvh, 560px) + 12px)' : 44,
+        }}
         toastOptions={{
           style: {
             background: 'var(--elevated)',
             color: 'var(--foreground)',
             border: '1px solid var(--border)',
             fontSize: '14px',
+          },
+          classNames: {
+            actionButton: 'min-h-11 px-3 sm:min-h-0',
           },
         }}
       />

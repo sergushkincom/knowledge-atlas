@@ -35,13 +35,14 @@ shows up in all of them.
 they mention. Layers for similarity, shared tags and shared people can be switched on
 when you want them.
 
-**Question.** Click any note and a side peek opens with its topic, a confidence bar,
-and the AI's reason in plain words. The map keeps the rest of the width. On a phone
+**Question.** Click any note and a side peek opens with its topic, a High or
+Uncertain label from the stored confidence, the confidence bar, and the AI's
+reason in plain words. The map keeps the rest of the width. On a phone
 the same peek is a bottom sheet, and the legend stays out of the way until you open it.
 
-**Overrule.** Drag a note into another cluster, or pick a topic from the peek. Drag
-one topic hub onto another to merge them. Every change can be undone with ⌘Z or from
-the toast.
+**Overrule.** Drag a note into another cluster, pick a topic from the peek, or tap
+a cluster chip. Drag one topic hub onto another to merge them. Every change can
+be undone with ⌘Z or from the toast.
 
 ## The decision moment
 
