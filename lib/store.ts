@@ -53,6 +53,7 @@ export type AtlasStore = AtlasData & {
   unpinNode: (id: string) => void;
   setTheme: (theme: ThemeName) => void;
   toggleLayer: (layer: keyof LayerVisibility) => void;
+  toggleFavorite: () => void;
   resetDemo: () => void;
 };
 
@@ -178,6 +179,11 @@ export const useAtlasStore = create<AtlasStore>()(
           toggleLayer: (layer) => {
             set((state) => {
               state.settings.layers[layer] = !state.settings.layers[layer];
+            });
+          },
+          toggleFavorite: () => {
+            set((state) => {
+              state.settings.favorite = !state.settings.favorite;
             });
           },
           loadNotes: (loaded) => {

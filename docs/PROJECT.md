@@ -31,7 +31,7 @@ Double-click a cluster's membrane, or press Enter on its legend row, and the cam
 
 The open note stays in the address, so a reload or a shared link opens that note with the peek open. Choosing a note writes `?note=` and the note id with `history.replaceState`. A slug of the title works in that same place: `?note=hiring-sync` opens Hiring sync. An id that matches nothing is ignored and the peek stays shut. Closing the peek takes the query off the address.
 
-**Copy link** in the note peek copies that address. The label reads Copied, then goes back to Copy link. The link reopens a note the page already has. The Share button still only says the demo stays in the browser.
+**Copy link** in the note peek copies that address. The label reads Copied, then goes back to Copy link. The link reopens a note the page already has. The Share button still only says the demo stays in the browser. The star beside it marks the page as a favorite and is remembered in this browser.
 
 On a narrow window the graph is the whole canvas. The legend starts closed, behind a Legend control, and the layer switches sit in a Layers sheet, so neither covers the clusters. Under 640px the peek is a bottom sheet: the reason, the topic list, and Undo in the top bar are all reachable with a finger. From 640px to 1024px the peek is a side sheet under the top bar. List and Folder rows stay inside the width. `prefers-reduced-motion: reduce` shows the sheet in place, with no slide. Share and Open in Notion are unchanged.
 

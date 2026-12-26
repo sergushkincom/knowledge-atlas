@@ -114,6 +114,7 @@ export const settingsSchema = z.object({
   confidenceThreshold: z.number().min(0).max(1),
   onlyManualChanges: z.boolean(),
   hasSeenOnboarding: z.boolean(),
+  favorite: z.boolean(),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -139,4 +140,5 @@ export const defaultSettings: Settings = {
   confidenceThreshold: 0,
   onlyManualChanges: false,
   hasSeenOnboarding: false,
+  favorite: false,
 };
