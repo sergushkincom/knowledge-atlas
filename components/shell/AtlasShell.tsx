@@ -72,6 +72,8 @@ export function AtlasShell() {
   const layers = useAtlasStore((state) => state.settings.layers);
   const theme = useAtlasStore((state) => state.settings.theme);
   const toggleLayer = useAtlasStore((state) => state.toggleLayer);
+  const favorite = useAtlasStore((state) => Boolean(state.settings.favorite));
+  const toggleFavorite = useAtlasStore((state) => state.toggleFavorite);
   const moveNotes = useAtlasStore((state) => state.moveNotes);
   const mergeTopics = useAtlasStore((state) => state.mergeTopics);
   const pinNode = useAtlasStore((state) => state.pinNode);
@@ -399,7 +401,7 @@ export function AtlasShell() {
                 <span className="truncate text-muted">Knowledge</span>
                 <span className="shrink-0 text-muted">/</span>
                 <span className="shrink-0">📄</span>
-                <span className="truncate">Notes</span>
+                <h1 className="truncate">Notes</h1>
               </>
             )}
           </div>
@@ -408,12 +410,21 @@ export function AtlasShell() {
             <button
               type="button"
               onClick={() => toast('This demo stays in your browser.')}
-              className="mr-1 h-11 rounded-md bg-accent px-3 text-[14px] font-medium text-white lg:h-7"
+              className="mr-1 h-11 rounded-md bg-accent-strong px-3 text-[14px] font-medium text-white lg:h-7"
             >
               Share
             </button>
-            <button type="button" aria-label="Favorite" className="hidden size-11 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground sm:grid lg:size-7">
-              <Star size={15} />
+            <button
+              type="button"
+              aria-label="Favorite"
+              aria-pressed={favorite}
+              title={favorite ? 'Remove from favorites' : 'Add to favorites'}
+              onClick={toggleFavorite}
+              className={`hidden size-11 place-items-center rounded-md hover:bg-hover sm:grid lg:size-7 ${
+                favorite ? 'text-favorite' : 'text-muted hover:text-foreground'
+              }`}
+            >
+              <Star size={15} fill={favorite ? 'currentColor' : 'none'} />
             </button>
             <button type="button" aria-label="Undo" onClick={() => undoAtlas()} className="grid size-11 place-items-center rounded-md text-muted hover:bg-hover hover:text-foreground lg:size-7">
               <Undo2 size={15} />
@@ -506,7 +517,7 @@ export function AtlasShell() {
             }}
           />
         </header>
-        <div className="flex min-h-0 flex-1">
+        <main className="flex min-h-0 flex-1">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="flex shrink-0 flex-nowrap items-center gap-0.5 border-b border-border px-1.5 py-1 lg:flex-wrap lg:gap-2 lg:px-3 lg:py-2">
               <div className="flex items-center gap-0.5" role="tablist" aria-label="View">
@@ -706,7 +717,7 @@ export function AtlasShell() {
             }}
             onClose={() => select(null)}
           />
-        </div>
+        </main>
         <SiteFooter />
       </div>
       <MapSheet open={layersOpen && view === 'graph'} label="Layers" onClose={() => setLayersOpen(false)}>
