@@ -3,7 +3,7 @@
 [Live demo →](https://atlas.sergushkin.dev)
 
 <!-- coverage-badge:start -->
-[![Coverage](https://img.shields.io/badge/coverage-72.9%25-yellowgreen?style=flat)](https://github.com/sergushkincom/knowledge-atlas/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/badge/coverage-73.1%25-yellowgreen?style=flat)](https://github.com/sergushkincom/knowledge-atlas/actions/workflows/ci.yml)
 <!-- coverage-badge:end -->
 
 **The question:** what if the way an AI sorted your notes were something you could
@@ -114,8 +114,14 @@ what changed.
 | View   | What it shows |
 | ------ | ------------- |
 | Graph  | Clusters of notes. Double-click a cluster to focus it; the others fade to outlines, and All notes or Escape returns to the full map. Drag a note into another topic to correct the AI. Drag a topic hub onto another to merge them. Double-click a pinned note to release it. |
-| List   | Every note as a row: name, topic, updated date. |
-| Folder | Each topic as a folder. Open one to see its notes. |
+| List   | Every note as a row: name, topic, updated date. Sort by date, name, or doubtful first. |
+| Folder | Each topic as a folder. Open one to see its notes. The same sort applies inside each folder. |
+
+List and Folder start sorted by updated date, newest first. The Sort control
+switches that to name, or to doubtful first: lowest assignment confidence at the
+top, so the notes the AI is least sure about can be reviewed first. That
+confidence is the score already stored on each placement. A note with no
+assignment counts as 0.
 
 Search in the bar filters the current view, and ⌘K opens the same search. With an
 empty query the palette lists notes under 60%, lowest first, so you can jump to the
