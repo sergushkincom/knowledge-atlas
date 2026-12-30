@@ -1,12 +1,13 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { Folder, Info, List, MoreHorizontal, Network, Redo2, RefreshCw, Search, SlidersHorizontal, Star, Undo2 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import { CommandPalette } from '@/components/command/CommandPalette';
 import { ClusterBreadcrumb } from '@/components/graph/ClusterBreadcrumb';
 import { Legend } from '@/components/graph/Legend';
+import { TimelineScrubber } from '@/components/graph/TimelineScrubber';
 import type { GraphCanvasHandle } from '@/components/graph/GraphCanvas';
 import { Inspector } from '@/components/inspector/Inspector';
 import { MapSheet } from '@/components/shell/MapSheet';
@@ -18,6 +19,7 @@ import type { SearchHit } from '@/lib/search';
 import { SOURCE_LABELS } from '@/lib/selectors';
 import { FileSource, NotesFileError } from '@/lib/sources/notesSource';
 import { redoAtlas, undoAtlas, useAtlasStore } from '@/lib/store';
+import { buildTimeline, snapshotAt } from '@/lib/timeline';
 import { topicSwatch } from '@/lib/theme/palette';
 import type { LayerVisibility, NoteSource } from '@/lib/types';
 
@@ -69,6 +71,7 @@ function useAtlasHydrated(): boolean {
 export function AtlasShell() {
   const notes = useAtlasStore((state) => state.notes);
   const topics = useAtlasStore((state) => state.topics);
+  const assignments = useAtlasStore((state) => state.assignments);
   const layers = useAtlasStore((state) => state.settings.layers);
   const theme = useAtlasStore((state) => state.settings.theme);
   const toggleLayer = useAtlasStore((state) => state.toggleLayer);
@@ -108,6 +111,21 @@ export function AtlasShell() {
   const [legendFocusId, setLegendFocusId] = useState<string | null>(null);
   const [graphTopicId, setGraphTopicId] = useState<string | null>(null);
   const [focusedTopicId, setFocusedTopicId] = useState<string | null>(null);
+  const [timelineProgress, setTimelineProgress] = useState(1);
+  const [timelinePlaying, setTimelinePlaying] = useState(false);
+  const timelineModel = useMemo(() => buildTimeline(notes, assignments), [notes, assignments]);
+  const timelineSnap = useMemo(
+    () => snapshotAt(timelineModel, timelineProgress),
+    [timelineModel, timelineProgress],
+  );
+  const timelineVisibleIds = timelineProgress >= 1 ? null : timelineSnap.visibleIds;
+  const notesStamp = notes;
+  const [seenNotes, setSeenNotes] = useState(notes);
+  if (seenNotes !== notesStamp) {
+    setSeenNotes(notesStamp);
+    setTimelineProgress(1);
+    setTimelinePlaying(false);
+  }
   focusedTopicRef.current = focusedTopicId;
   if (focusedTopicId && !topics.some((topic) => topic.id === focusedTopicId)) {
     setFocusedTopicId(null);
@@ -679,6 +697,7 @@ export function AtlasShell() {
                   onGraphTopic={setGraphTopicId}
                   focusedTopicId={focusedTopicId}
                   onEnterCluster={openCluster}
+                  timelineVisibleIds={timelineVisibleIds}
                 />
                 <div className="hidden lg:contents">
                   <Legend
@@ -686,12 +705,23 @@ export function AtlasShell() {
                     onHoverTopic={setLegendHoverId}
                     onFocusTopic={setLegendFocusId}
                     onOpenCluster={openCluster}
+                    visibleNoteIds={timelineVisibleIds}
                   />
                 </div>
                 <p className="pointer-events-none absolute right-3 bottom-3 z-10 hidden max-w-[220px] text-right text-[12px] leading-4 text-muted lg:block">
                   Double-click a cluster to enter it. Click a note for details. Drag to move, scroll to zoom, click empty space to reset.
                 </p>
               </div>
+              <TimelineScrubber
+                notes={notes}
+                assignments={assignments}
+                topics={topics}
+                theme={theme}
+                progress={timelineProgress}
+                playing={timelinePlaying}
+                onProgress={setTimelineProgress}
+                onPlaying={setTimelinePlaying}
+              />
               <p className="shrink-0 px-3 py-1.5 text-center text-[12px] leading-4 text-muted lg:hidden">
                 Double-tap a cluster to open it. Tap a note, or drag it onto another topic.
               </p>
@@ -757,6 +787,7 @@ export function AtlasShell() {
           onHoverTopic={setLegendHoverId}
           onFocusTopic={setLegendFocusId}
           onOpenCluster={openCluster}
+          visibleNoteIds={timelineVisibleIds}
         />
       </MapSheet>
       <CommandPalette

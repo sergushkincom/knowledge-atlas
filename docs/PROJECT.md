@@ -16,6 +16,7 @@ Cloudflare Pages at https://atlas.sergushkin.dev. Static export only. Build comm
 - `lib/arrival.ts` fades notes that land in Unsorted, one after another. `prefers-reduced-motion: reduce` shows them at once.
 - `components/graph/GraphCanvas.tsx` draws the graph and owns drag, drop, and the paint loop.
 - `components/graph/Legend.tsx` lists the clusters. Hover or keyboard focus there, or hover a cluster on the graph, and the two stay in step. The note count rolls. `lib/graph/clusterFocus.ts` eases that fade and picks the cluster under the pointer.
+- `components/graph/TimelineScrubber.tsx` sits under the map. Play walks the notes in creation order. `lib/timeline.ts` decides which notes are on the map. A new note merges into its cluster with a short neck (`lib/graph/mergeBubble.ts`). `prefers-reduced-motion: reduce` snaps the notes in and skips the neck.
 - `lib/graph/clusterLabel.ts` places a cluster's name tag and works out the camera that fits the whole map.
 - `lib/graph/hulls.ts` builds a cluster membrane and paints the soap-bubble outline.
 - `lib/graph/motion.ts` flies a moved note and eases those outlines.
