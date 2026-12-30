@@ -17,6 +17,7 @@ import { arrivalOpacity } from '@/lib/arrival';
 import { buildGraph } from '@/lib/graph/buildGraph';
 import { createClusterForce, seededPosition, type ClusterBody } from '@/lib/graph/forces';
 import { bubbleMembrane, buildClusterHulls, drawBubbleHull, drawSmoothHull, type Point } from '@/lib/graph/hulls';
+import { drawMergeBubble } from '@/lib/graph/mergeBubble';
 import {
   fitClusters,
   LABEL_FONT_PX,
@@ -49,6 +50,7 @@ import {
 } from '@/lib/graph/clusterFocus';
 import { createClusterMotion, prefersReducedMotion, type ClusterMotion } from '@/lib/graph/motion';
 import { themeBackgrounds, topicSwatch } from '@/lib/theme/palette';
+import { appearAmount } from '@/lib/timeline';
 import { useAtlasStore } from '@/lib/store';
 import type { EdgeKind, LayerVisibility, NoteSource, ThemeName, TopicColor } from '@/lib/types';
 
@@ -170,6 +172,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   /** Cluster the camera is inside. Null is the full map. */
   focusedTopicId: string | null;
   onEnterCluster: (id: string) => void;
+  /** Notes the timeline has revealed. Null means the full map. */
+  timelineVisibleIds: ReadonlySet<string> | null;
 }>(function GraphCanvas({
   selectedId,
   query,
@@ -184,6 +188,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   onGraphTopic,
   focusedTopicId,
   onEnterCluster,
+  timelineVisibleIds,
 }, ref) {
   const notes = useAtlasStore((state) => state.notes);
   const topics = useAtlasStore((state) => state.topics);
@@ -240,6 +245,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     dropId: null as string | null,
     legendTopicId: null as string | null,
     focusedTopicId: null as string | null,
+    timelineVisibleIds: null as ReadonlySet<string> | null,
     pointerInside: false,
     pointerButtons: 0,
     pointerPoint: null as { x: number; y: number } | null,
@@ -256,6 +262,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     selectedId,
     legendTopicId,
     focusedTopicId,
+    timelineVisibleIds,
   };
 
   const fadeRef = useRef<{
@@ -280,6 +287,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   onGraphTopicRef.current = onGraphTopic;
   const settleTimer = useRef<number | null>(null);
 
+  const appearAtRef = useRef(new Map<string, number>());
+  const seenVisibleRef = useRef<ReadonlySet<string> | null>(null);
+
   const arrivalRef = useRef<{
     startedAt: number;
     count: number;
@@ -296,16 +306,108 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
       : null;
   }
 
+  function timelineHasNote(id: string): boolean {
+    const visible = viewRef.current.timelineVisibleIds;
+    return visible === null || visible.has(id);
+  }
+
+  function timelineHasTopic(topicId: string): boolean {
+    const visible = viewRef.current.timelineVisibleIds;
+    if (visible === null) {
+      return true;
+    }
+    for (const assignment of assignments) {
+      if (assignment.topicId === topicId && visible.has(assignment.noteId)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function timelineShown(node: { id: string; kind: 'note' | 'topic'; topicId?: string }): boolean {
+    if (node.kind === 'topic') {
+      return timelineHasTopic(node.id);
+    }
+    return timelineHasNote(node.id);
+  }
+
+  function appearOf(id: string): number {
+    if (!timelineShown({ id, kind: notesById.has(id) ? 'note' : 'topic' })) {
+      return 0;
+    }
+    const started = appearAtRef.current.get(id);
+    if (started === undefined) {
+      return 1;
+    }
+    return appearAmount(performance.now() - started, prefersReducedMotion());
+  }
+
+  function topicPaintRadius(node: SimNode): number {
+    const visible = visibleTopicCounts.counts.get(node.id) ?? 0;
+    const total = visibleTopicCounts.totals.get(node.id) ?? 0;
+    if (total <= 0) {
+      return node.radius;
+    }
+    const t = Math.min(1, visible / total);
+    return 12 + (node.radius - 12) * (0.35 + 0.65 * t);
+  }
+
+  function paintMergeBubbles(
+    context: CanvasRenderingContext2D,
+    nodes: SimNode[],
+    reduced: boolean,
+  ) {
+    if (reduced || viewRef.current.timelineVisibleIds === null) {
+      return;
+    }
+    const hubs = new Map<string, SimNode>();
+    for (const node of nodes) {
+      if (node.kind === 'topic') {
+        hubs.set(node.id, node);
+      }
+    }
+    for (const node of nodes) {
+      if (node.kind !== 'note' || node.x == null || node.y == null || !node.topicId) {
+        continue;
+      }
+      const started = appearAtRef.current.get(node.id);
+      if (started === undefined) {
+        continue;
+      }
+      const appear = appearAmount(performance.now() - started, false);
+      if (appear <= 0 || appear >= 1) {
+        continue;
+      }
+      const hub = hubs.get(node.topicId);
+      if (!hub || hub.x == null || hub.y == null) {
+        continue;
+      }
+      const swatch = topicSwatch(node.color, viewRef.current.theme);
+      const neck = 1 - appear;
+      drawMergeBubble(
+        context,
+        { x: node.x, y: node.y, r: node.radius * (0.42 + 0.58 * appear) },
+        { x: hub.x, y: hub.y, r: topicPaintRadius(hub) },
+        swatch.node,
+        0.72 * neck,
+      );
+    }
+  }
+
   function revealOf(id: string): number {
+    const appear = appearOf(id);
+    if (appear <= 0) {
+      return 0;
+    }
     const arrival = arrivalRef.current;
     if (!arrival) {
-      return 1;
+      return appear;
     }
     const index = arrival.index.get(id);
     if (index === undefined) {
-      return 1;
+      return appear;
     }
-    return arrivalOpacity(
+    return appear * arrivalOpacity(
       index,
       arrival.count,
       performance.now() - arrival.startedAt,
@@ -317,6 +419,49 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
   const notesById = useMemo(() => new Map(notes.map((note) => [note.id, note])), [notes]);
   const topicsById = useMemo(() => new Map(topics.map((topic) => [topic.id, topic])), [topics]);
   const inboxId = topics.find((topic) => topic.isInbox)?.id;
+  const visibleTopicCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    const totals = new Map<string, number>();
+    for (const assignment of assignments) {
+      totals.set(assignment.topicId, (totals.get(assignment.topicId) ?? 0) + 1);
+      if (timelineVisibleIds === null || timelineVisibleIds.has(assignment.noteId)) {
+        counts.set(assignment.topicId, (counts.get(assignment.topicId) ?? 0) + 1);
+      }
+    }
+    return { counts, totals };
+  }, [assignments, timelineVisibleIds]);
+
+  if (seenVisibleRef.current !== timelineVisibleIds) {
+    const previous = seenVisibleRef.current;
+    const now = typeof performance !== 'undefined' ? performance.now() : 0;
+    if (timelineVisibleIds && previous) {
+      for (const id of timelineVisibleIds) {
+        if (!previous.has(id)) {
+          appearAtRef.current.set(id, now);
+        }
+      }
+      for (const id of previous) {
+        if (!timelineVisibleIds.has(id)) {
+          appearAtRef.current.delete(id);
+        }
+      }
+      for (const topic of topics) {
+        const before = [...previous].some((id) =>
+          assignments.some((assignment) => assignment.noteId === id && assignment.topicId === topic.id),
+        );
+        const after = (visibleTopicCounts.counts.get(topic.id) ?? 0) > 0;
+        if (!before && after) {
+          appearAtRef.current.set(topic.id, now);
+        }
+        if (before && !after) {
+          appearAtRef.current.delete(topic.id);
+        }
+      }
+    } else if (timelineVisibleIds && !previous) {
+      appearAtRef.current.clear();
+    }
+    seenVisibleRef.current = timelineVisibleIds;
+  }
 
   const graphData = useMemo(() => {
     const derived = buildGraph({ notes, topics, assignments });
@@ -684,7 +829,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     }
     const viewport = sizeRef.current;
     const padding = clusterFramePadding(viewport.width, viewport.height);
-    const hull = buildClusterHulls(dataRef.current.nodes.filter((node) => !motion.flying(node.id))).get(topicId);
+    const hull = buildClusterHulls(dataRef.current.nodes.filter((node) => !motion.flying(node.id) && timelineShown(node))).get(topicId);
     if (hull) {
       const frame = frameCluster(hull, viewport, padding, { min: FOCUS_ZOOM_MIN, max: FOCUS_ZOOM_MAX });
       if (frame) {
@@ -702,7 +847,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
       return;
     }
     const named = viewRef.current.layers.topics;
-    const hulls = buildClusterHulls(dataRef.current.nodes.filter((node) => !motion.flying(node.id)));
+    const hulls = buildClusterHulls(dataRef.current.nodes.filter((node) => !motion.flying(node.id) && timelineShown(node)));
     const items = [...hulls].map(([topicId, hull]) => ({
       hull,
       labelWidth: named ? labelWidth(topicsById.get(topicId)?.name ?? '') : 0,
@@ -726,7 +871,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     }
     const height = LABEL_HEIGHT / globalScale;
     for (const node of dataRef.current.nodes) {
-      if (node.kind !== 'topic') {
+      if (node.kind !== 'topic' || !timelineShown(node)) {
         continue;
       }
       const hull = hullsRef.current.get(node.id);
@@ -768,12 +913,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     }
     const rect = canvas.getBoundingClientRect();
     const point = fg.screen2GraphCoords(clientX - rect.left, clientY - rect.top);
-    const visible = dataRef.current.nodes.filter((node) => nodeTargetAlpha(node) > 0.05);
+    const visible = dataRef.current.nodes.filter((node) => timelineShown(node) && nodeTargetAlpha(node) > 0.05);
     const id = membraneAtPoint(
       point.x,
       point.y,
       hullsRef.current,
-      hubsOf(dataRef.current.nodes),
+      hubsOf(dataRef.current.nodes.filter((node) => timelineShown(node))),
       visible,
       zoomRef.current || 1,
       compactRef.current,
@@ -872,9 +1017,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
     }
     minimapRef.current?.paint({
       hulls: hullsRef.current,
-      nodes: dataRef.current.nodes,
+      nodes: dataRef.current.nodes.filter((node) => timelineShown(node)),
       colors,
-      hubs: hubsOf(dataRef.current.nodes),
+      hubs: hubsOf(dataRef.current.nodes.filter((node) => timelineShown(node))),
       camera,
       viewport: sizeRef.current,
       background: themeBackgrounds[viewRef.current.theme].surface,
@@ -913,6 +1058,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
       data-active-topic={activeTopicId ?? ''}
       data-focused-topic={focusedTopicId ?? ''}
       data-graph-settled={settled ? 'true' : 'false'}
+      data-timeline-count={timelineVisibleIds ? timelineVisibleIds.size : notes.length}
       data-hubs={hubMarker}
       data-notes={noteMarker}
       className="relative h-full w-full touch-none overflow-hidden"
@@ -976,11 +1122,19 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
           if (node.kind === 'topic' && !viewRef.current.layers.topics) {
             return;
           }
+          if (!timelineShown(node)) {
+            return;
+          }
           const swatch = topicSwatch(node.color, viewRef.current.theme);
           const selected = node.id === viewRef.current.selectedId;
           const hovered = node.id === viewRef.current.hoverId;
           const lift = motion.lift(node.id);
-          const radius = node.radius * (1 + 0.14 * lift);
+          const grown =
+            node.kind === 'topic'
+              ? topicPaintRadius(node)
+              : node.radius;
+          const appear = appearOf(node.id);
+          const radius = grown * (0.42 + 0.58 * appear) * (1 + 0.14 * lift);
           const bodyAlpha = nodeAlpha(node);
           // A hub outside the open cluster keeps its name and loses the disk,
           // so the colored rim is what you see.
@@ -1052,6 +1206,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
           if (revealOf(node.id) <= 0) {
             return;
           }
+          if (!timelineShown(node)) {
+            return;
+          }
           if (nodeTargetAlpha(node) <= 0.02) {
             return;
           }
@@ -1074,6 +1231,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
           const source = endpointId(raw.source);
           const target = endpointId(raw.target);
           if (Math.min(revealOf(source), revealOf(target)) <= 0) {
+            return false;
+          }
+          const sourceNode = nodeById(source);
+          const targetNode = nodeById(target);
+          if ((sourceNode && !timelineShown(sourceNode)) || (targetNode && !timelineShown(targetNode))) {
             return false;
           }
           if (raw.kind === 'belongs') {
@@ -1171,7 +1333,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
           const dt = motion.advance(performance.now());
           motion.step(nodes, dt, reduced);
           remember(nodes);
-          const resting = nodes.filter((node) => !motion.flying(node.id));
+          const resting = nodes.filter((node) => !motion.flying(node.id) && timelineShown(node));
           const hulls = buildClusterHulls(resting);
           hullsRef.current = motion.outlines(hulls, dt, reduced || dragRef.current);
           syncPointerTopic();
@@ -1261,7 +1423,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
             }
           }
         }}
-        onRenderFramePost={paintClusterLabels}
+        onRenderFramePost={(context: CanvasRenderingContext2D, globalScale: number) => {
+          paintMergeBubbles(context, dataRef.current.nodes, prefersReducedMotion());
+          paintClusterLabels(context, globalScale);
+        }}
         onNodeHover={(raw: SimNode | null) => {
           const node = raw as SimNode | null;
           viewRef.current.hoverId = node?.id ?? null;
@@ -1318,7 +1483,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, {
             return;
           }
           const nodes = dataRef.current.nodes;
-          const hulls = buildClusterHulls(nodes.filter((item) => !motion.flying(item.id)));
+          const hulls = buildClusterHulls(nodes.filter((item) => !motion.flying(item.id) && timelineShown(item)));
           const hubs = hubsOf(nodes);
           const zoom = zoomRef.current || 1;
           if (node.kind === 'note') {

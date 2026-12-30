@@ -113,6 +113,20 @@ input {
   transition: transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.atlas-timeline-thumb {
+  box-shadow: 0 0 0 0 rgba(35, 131, 226, 0);
+  transition: box-shadow 160ms ease-out;
+}
+
+.atlas-timeline [role='slider']:hover .atlas-timeline-thumb,
+.atlas-timeline [role='slider']:focus-visible .atlas-timeline-thumb {
+  box-shadow: 0 0 0 4px rgba(35, 131, 226, 0.22);
+}
+
+.atlas-timeline [role='slider']:focus-visible {
+  outline: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -125,5 +139,9 @@ input {
   .atlas-sheet,
   .atlas-crumb {
     animation: none !important;
+  }
+
+  .atlas-timeline-thumb {
+    transition: none !important;
   }
 }

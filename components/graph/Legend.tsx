@@ -37,6 +37,7 @@ export function Legend({
   onFocusTopic,
   onOpenCluster,
   placement = 'overlay',
+  visibleNoteIds = null,
 }: {
   activeTopicId: string | null;
   onHoverTopic: (id: string | null) => void;
@@ -45,6 +46,8 @@ export function Legend({
   onOpenCluster: (id: string) => void;
   /** Overlay sits on the desktop graph. Sheet fills the phone legend panel. */
   placement?: 'overlay' | 'sheet';
+  /** Notes the timeline has revealed. Null means the full map. */
+  visibleNoteIds?: ReadonlySet<string> | null;
 }) {
   const notes = useAtlasStore((state) => state.notes);
   const topics = useAtlasStore((state) => state.topics);
@@ -55,9 +58,16 @@ export function Legend({
   const announced = useRef<string | null>(null);
   const [tabId, setTabId] = useState<string | null>(null);
   const rows = buildTopicTree(topics);
-  const counts = countNotesByTopic(assignments);
+  const visibleAssignments = visibleNoteIds
+    ? assignments.filter((assignment) => visibleNoteIds.has(assignment.noteId))
+    : assignments;
+  const counts = countNotesByTopic(visibleAssignments);
   const active = activeTopicId ? topics.find((topic) => topic.id === activeTopicId) : undefined;
-  const count = active ? (counts.get(active.id) ?? 0) : notes.length;
+  const count = active
+    ? (counts.get(active.id) ?? 0)
+    : visibleNoteIds
+      ? visibleNoteIds.size
+      : notes.length;
   const copy = clusterCountCopy(count, active?.name ?? null);
   const tabStop = tabId ?? rows[0]?.topic.id;
   const hintId = placement === 'sheet' ? 'cluster-key-hint-sheet' : 'cluster-key-hint';
