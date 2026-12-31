@@ -3,7 +3,7 @@
 [Live demo →](https://atlas.sergushkin.dev)
 
 <!-- coverage-badge:start -->
-[![Coverage](https://img.shields.io/badge/coverage-73.4%25-yellowgreen?style=flat)](https://github.com/sergushkincom/knowledge-atlas/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/badge/coverage-73.6%25-yellowgreen?style=flat)](https://github.com/sergushkincom/knowledge-atlas/actions/workflows/ci.yml)
 <!-- coverage-badge:end -->
 
 **The question:** what if the way an AI sorted your notes were something you could
@@ -95,10 +95,11 @@ A static comp could not have shown me that, because nothing in a static comp mov
 ## Deliberately not built
 
 Notion sync · real model calls · an AI re-sort pass · creating, renaming or nesting
-topics from the UI · editing note text · sharing.
+topics from the UI · editing note text · sharing your own notes.
 
-The data actions for topics exist; the controls don't. "Share" and "Open in Notion" are
-set dressing. None of these helps answer the question above.
+The data actions for topics exist; the controls don't. "Share" copies a link to the view on
+screen, not your notes. "Open in Notion" is set dressing. None of these helps answer the
+question above.
 
 ## What I'd test next
 
