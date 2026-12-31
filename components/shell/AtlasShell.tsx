@@ -19,9 +19,10 @@ import type { SearchHit } from '@/lib/search';
 import { SOURCE_LABELS } from '@/lib/selectors';
 import { FileSource, NotesFileError } from '@/lib/sources/notesSource';
 import { redoAtlas, undoAtlas, useAtlasStore } from '@/lib/store';
-import { buildTimeline, snapshotAt } from '@/lib/timeline';
+import { buildTimeline, progressForCount, snapshotAt } from '@/lib/timeline';
 import { topicSwatch } from '@/lib/theme/palette';
 import type { LayerVisibility, NoteSource } from '@/lib/types';
+import { clearViewParams, readSharedView, viewShareHref } from '@/lib/viewLink';
 
 const GraphCanvas = dynamic(
   () => import('@/components/graph/GraphCanvas').then((mod) => mod.GraphCanvas),
@@ -75,6 +76,7 @@ export function AtlasShell() {
   const layers = useAtlasStore((state) => state.settings.layers);
   const theme = useAtlasStore((state) => state.settings.theme);
   const toggleLayer = useAtlasStore((state) => state.toggleLayer);
+  const setLayers = useAtlasStore((state) => state.setLayers);
   const favorite = useAtlasStore((state) => Boolean(state.settings.favorite));
   const toggleFavorite = useAtlasStore((state) => state.toggleFavorite);
   const moveNotes = useAtlasStore((state) => state.moveNotes);
@@ -126,6 +128,21 @@ export function AtlasShell() {
     setTimelineProgress(1);
     setTimelinePlaying(false);
   }
+  // A shared link sets the view once, after the saved notes are in.
+  const [sharedApplied, setSharedApplied] = useState(false);
+  if (hydrated && !sharedApplied) {
+    setSharedApplied(true);
+    const shared = readSharedView(window.location.search);
+    if (shared?.view) {
+      setView(shared.view);
+    }
+    if (shared?.topicId && topics.some((topic) => topic.id === shared.topicId)) {
+      setFocusedTopicId(shared.topicId);
+    }
+    if (shared && shared.shown !== null) {
+      setTimelineProgress(progressForCount(shared.shown, notes.length));
+    }
+  }
   focusedTopicRef.current = focusedTopicId;
   if (focusedTopicId && !topics.some((topic) => topic.id === focusedTopicId)) {
     setFocusedTopicId(null);
@@ -162,6 +179,17 @@ export function AtlasShell() {
   }
   const urlReady =
     hydrated && (!followUrl || (seenUrl?.notes === notes && seenUrl.param === noteParam));
+
+  useEffect(() => {
+    if (!sharedApplied) {
+      return;
+    }
+    const shared = readSharedView(window.location.search);
+    if (shared?.layers) {
+      setLayers(shared.layers);
+    }
+    clearViewParams();
+  }, [sharedApplied, setLayers]);
 
   useEffect(() => {
     selectedRef.current = selectedId;
@@ -217,6 +245,26 @@ export function AtlasShell() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [select]);
+
+  async function shareView() {
+    const href = viewShareHref(window.location.href, {
+      view,
+      layers,
+      topicId: view === 'graph' ? focusedTopicId : null,
+      shown: view === 'graph' && timelineProgress < 1 ? timelineSnap.visibleCount : null,
+    });
+    try {
+      await navigator.clipboard.writeText(href);
+    } catch {
+      toast.error('Could not copy the link');
+      return;
+    }
+    toast('Link copied', {
+      description: usingOwnNotes
+        ? 'It opens this view with the demo notes. Your own notes stay in this browser.'
+        : 'It opens this view. Notes you moved stay in this browser.',
+    });
+  }
 
   function announceMove(noteId: string, topicId: string) {
     const title = notes.find((note) => note.id === noteId)?.title ?? 'Note';
@@ -427,7 +475,7 @@ export function AtlasShell() {
             <span className="mr-2 hidden text-[13px] text-muted sm:inline">Edited just now</span>
             <button
               type="button"
-              onClick={() => toast('This demo stays in your browser.')}
+              onClick={() => void shareView()}
               className="mr-1 h-11 rounded-md bg-accent-strong px-3 text-[14px] font-medium text-white lg:h-7"
             >
               Share

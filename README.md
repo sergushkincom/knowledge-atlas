@@ -95,10 +95,11 @@ A static comp could not have shown me that, because nothing in a static comp mov
 ## Deliberately not built
 
 Notion sync · real model calls · an AI re-sort pass · creating, renaming or nesting
-topics from the UI · editing note text · sharing.
+topics from the UI · editing note text · sharing your own notes.
 
-The data actions for topics exist; the controls don't. "Share" and "Open in Notion" are
-set dressing. None of these helps answer the question above.
+The data actions for topics exist; the controls don't. "Share" copies a link to the view on
+screen, not your notes. "Open in Notion" is set dressing. None of these helps answer the
+question above.
 
 ## What I'd test next
 
