@@ -62,15 +62,20 @@ interface TemporalApi {
   temporal: StoreApi<TemporalState<HistorySlice>>;
 }
 
+const noStorage: StateStorage = {
+  getItem: () => null,
+  setItem: () => undefined,
+  removeItem: () => undefined,
+};
+
+/** A browser that blocks site data throws on `localStorage`. The atlas then works without saving. */
 function browserStorage(): StateStorage {
-  if (typeof window === 'undefined') {
-    return {
-      getItem: () => null,
-      setItem: () => undefined,
-      removeItem: () => undefined,
-    };
+  if (typeof window === 'undefined') return noStorage;
+  try {
+    return localStorage;
+  } catch {
+    return noStorage;
   }
-  return localStorage;
 }
 
 function createInitialState(): AtlasData & { customNotes: Note[] | null } {
