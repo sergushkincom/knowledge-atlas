@@ -35,7 +35,7 @@
     "@types/d3-force": "^3.0.10",
     "@types/d3-polygon": "^3.0.2",
     "@types/d3-quadtree": "^3.0.6",
-    "@types/node": "^20",
+    "@types/node": "^26",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitest/coverage-v8": "^5.0.3",
