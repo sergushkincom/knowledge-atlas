@@ -3,11 +3,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ExternalLink, Link2, Lock, LockOpen, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { LOW_CONFIDENCE_THRESHOLD } from '@/lib/constants';
+import { confidenceBand, confidenceBandLabel } from '@/lib/confidence';
 import { noteShareHref } from '@/lib/noteLink';
 import { formatNoteDate, notesForTopic, SOURCE_LABELS } from '@/lib/selectors';
 import { topicSwatch } from '@/lib/theme/palette';
 import { undoAtlas, useAtlasStore } from '@/lib/store';
+import type { ThemeName, Topic } from '@/lib/types';
 
 const TOPIC_EMOJI: Record<string, string> = {
   'topic-meetings': '📅',
@@ -63,6 +64,73 @@ function Property({ label, children }: { label: string; children: ReactNode }) {
     <div className="flex min-h-8 items-start gap-2 py-1 text-[14px] max-sm:flex-col max-sm:gap-1">
       <div className="w-[120px] shrink-0 pt-0.5 text-muted max-sm:w-auto max-sm:pt-0">{label}</div>
       <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
+function ConfidenceBadge({
+  confidence,
+  theme,
+}: {
+  confidence: number;
+  theme: ThemeName;
+}) {
+  const band = confidenceBand(confidence);
+  const label = confidenceBandLabel(band);
+  const percent = Math.round(confidence * 100);
+  const swatch = topicSwatch(band === 'uncertain' ? 'yellow' : 'green', theme);
+
+  return (
+    <span
+      className="inline-flex items-center rounded-full px-2 py-0.5 text-[12px] font-medium"
+      style={{ background: swatch.hullStroke, color: swatch.label }}
+      aria-label={`AI confidence: ${label}, ${percent}%`}
+    >
+      {label}
+    </span>
+  );
+}
+
+function ClusterChips({
+  topics,
+  currentTopicId,
+  secondaryTopicIds,
+  theme,
+  onMove,
+}: {
+  topics: Topic[];
+  currentTopicId: string;
+  secondaryTopicIds: readonly string[];
+  theme: ThemeName;
+  onMove: (topic: Topic) => void;
+}) {
+  const others = topics.filter((topic) => topic.id !== currentTopicId);
+  if (others.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="mt-2">
+      <p className="mb-1.5 text-[12px] text-muted">Move to</p>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Move to another cluster">
+        {others.map((topic) => {
+          const swatch = topicSwatch(topic.color, theme);
+          const plausible = secondaryTopicIds.includes(topic.id);
+          return (
+            <button
+              key={topic.id}
+              type="button"
+              aria-label={`Move to ${topic.name}`}
+              onClick={() => onMove(topic)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-elevated px-2.5 py-1 text-[13px] hover:bg-hover lg:min-h-7"
+              style={plausible ? { borderColor: swatch.node } : undefined}
+            >
+              <span className="size-2 shrink-0 rounded-full" style={{ background: swatch.node }} />
+              {topic.name}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -142,6 +210,18 @@ export function Inspector({
   const primary = topics.find((item) => item.id === assignment.topicId);
   const swatch = primary ? topicSwatch(primary.color, theme) : topicSwatch('gray', theme);
   const percent = Math.round(assignment.confidence * 100);
+  const band = confidenceBand(assignment.confidence);
+
+  function moveTo(next: Topic) {
+    if (!note) {
+      return;
+    }
+    moveNotes([note.id], next.id);
+    setMoving(false);
+    toast(`Moved ‘${note.title}’ to ${next.name}`, {
+      action: { label: 'Undo', onClick: () => undoAtlas() },
+    });
+  }
 
   return (
     <aside className={peekFrame}>
@@ -160,6 +240,9 @@ export function Inspector({
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-8 sm:px-8 lg:px-12 lg:pb-12">
         <div className="text-[56px] leading-none">{note.icon ?? '📄'}</div>
         <h2 className="mt-3 text-[32px] leading-tight font-bold tracking-tight break-words">{note.title}</h2>
+        <div className="mt-2">
+          <ConfidenceBadge confidence={assignment.confidence} theme={theme} />
+        </div>
 
         <div className="mt-6">
           <Property label="Source">{SOURCE_LABELS[note.source]}</Property>
@@ -178,13 +261,7 @@ export function Inspector({
                   <li key={item.id}>
                     <button
                       type="button"
-                      onClick={() => {
-                        moveNotes([note.id], item.id);
-                        setMoving(false);
-                        toast(`Moved ‘${note.title}’ to ${item.name}`, {
-                          action: { label: 'Undo', onClick: () => undoAtlas() },
-                        });
-                      }}
+                      onClick={() => moveTo(item)}
                       className="flex min-h-11 w-full items-center gap-2 px-2 py-2 text-left text-[14px] hover:bg-hover lg:min-h-0 lg:py-1"
                     >
                       <span aria-hidden>{TOPIC_EMOJI[item.id] ?? '📄'}</span>
@@ -194,13 +271,20 @@ export function Inspector({
                 ))}
               </ul>
             ) : null}
+            <ClusterChips
+              topics={topics}
+              currentTopicId={assignment.topicId}
+              secondaryTopicIds={assignment.secondaryTopicIds}
+              theme={theme}
+              onMove={moveTo}
+            />
           </Property>
           <Property label="Confidence">
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <div className="h-1.5 w-28 overflow-hidden rounded-full bg-elevated">
                 <div className="h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
               </div>
-              <span className={percent < LOW_CONFIDENCE_THRESHOLD * 100 ? 'text-foreground' : 'text-muted'}>
+              <span className={band === 'uncertain' ? 'text-foreground' : 'text-muted'}>
                 {percent}%
               </span>
             </div>
